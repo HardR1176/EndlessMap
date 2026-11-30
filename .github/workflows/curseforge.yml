@@ -30,7 +30,9 @@ permissions:
 
 jobs:
   curseforge:
-    if: github.repository == 'rhadlock/EndlessMap'
+    # (the repository's id, not its name: the account's rename to HardR1176 on 2026-11-29 skipped 1.8.3's upload; a fork has
+    # another id)
+    if: github.repository_id == '1449767761'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
