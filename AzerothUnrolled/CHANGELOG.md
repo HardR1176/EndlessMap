@@ -1,5 +1,9 @@
 # Changelog
 
+## Endless Map 1.8.3
+
+- **The minimap imagery stays sharp while it loads** (1.8.3). Zooming in and out with the minimap imagery on, a player saw the map turn into big grey squares. When the game took longer than 2 seconds to load the sharper pictures for a zoom, Endless Map let go of the pictures it was showing, and only its coarsest layer, grey under the fog of war, was left until the new ones came in. It now keeps what it shows until the sharper pictures have loaded, however long that takes. The zoom readout (/unroll zoom) says how many pictures are still loading.
+
 ## Endless Map 1.8.2
 
 - **The same deepest zoom everywhere** (1.8.2-beta3). How far the mouse wheel zoomed in depended on the map under the cursor: over the open sea it stopped at 5x, in the Barrens at 18x, in the Wetlands at 43x, over Ironforge at 226x. It now goes in as far everywhere - as far as it went over Ironforge - and the Zoom depth setting sets that one depth (Shallow, Normal, Deep, Deepest). Zoomed in that deep near a capital, the map is no longer held on the city.

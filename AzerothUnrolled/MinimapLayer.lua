@@ -90,7 +90,7 @@ local FINE_MAX = 250                      -- (1.8.2) ... and only while at most 
 local FOG_MARGIN, FOG_KEEP = 0.25, 0.05   -- the fog's window (copies, sea quads): the view grown by a quarter; at 5 %
 local WIN_SHRINK = 1.6                    -- any window rebuilt once wider or taller than this many times what it needs
 local CLIENT_WIN, CLIENT_KEEP = 1, 0.25   -- the client tiles' window: a tile round the view; rebuilt at a quarter tile
-local LOAD_FADE, LOAD_TIMEOUT = 0.15, 2   -- a picture fades in over this once loaded (after the timeout anyway)
+local LOAD_FADE = 0.15                    -- a picture fades in over this once loaded, however long the load takes (LoadA)
 local LEVEL_FADE = 0.2                    -- a level fades in / out over this
 local FOG_DESAT, FOG_DIM = 0.9, 0.6       -- unexplored land: desaturated this much, darkened to this
 local COARSE_LEVEL = 2                    -- (1.8.1) this level and the coarser ones: the fog's coarse masks (a zone explored
@@ -131,7 +131,7 @@ local coarseOf, pieceIdx = {}, {}         -- (1.8.1) [zone id] = its explored pi
                                           -- OverlayData.lua rows by "ox:oy:w:h"
 local fogGen = 0
 local fl, fogPre, seaA = {}, {}, {}       -- [m] = fog alpha (0..1), fog built, sea quads' alpha
-local active, onSince = false, nil
+local active = false
 local target, dest                        -- level indices this frame
 local now, dt, lastT = 0, 0, nil
 local view = {}                           -- x0, y0, x1, y1 (world-map px), s (screen px per px), adtPhys
@@ -269,7 +269,6 @@ local function NewTex(layer, sub)
     t:ClearAllPoints()
     t:SetAlpha(0)
     t.a, t.at, t.fl = 0, nil, nil
-    t.t0 = now
     pending[t] = true
     t:Show()
     return t
@@ -834,12 +833,18 @@ end
 ---------------------------------------------------------------------------
 -- Alphas: each picture's load fade, its level's alpha, the fog
 ---------------------------------------------------------------------------
+-- A picture's load fade: 0 until it and its mask are loaded, however long that takes, then up over LOAD_FADE.
+-- ((1.8.3) Up to 1.8.2 one faded in after LOAD_TIMEOUT, 2 s, loaded or not - and so counted as covering the
+-- view (Alphas): where the client took longer than that, the level it replaced went (Draw), and with it the backdrop's
+-- colour copies, and until the new pictures came in only the backdrop showed - 16 px a tile, greyed by the fog. A
+-- player's report on 1.8.2 through the author, zooming in and out: "the minimap tiles are very distorted" - screenshots
+-- of Stormwind at 30.76x, the 128 px level the target, the view the grey backdrop, Stormwind's cell (always in colour)
+-- grey too; the author's client loads in time and never showed it. Harness: imagery I15.slow, every picture 200 frames
+-- late (1.8.2: the land down to the backdrop at frame 131). Retail's imagery dropped its timer in 1.4.0-beta4 -
+-- RetailImagery.lua LoadA.)
 local function LoadA(t)
     if not t.at then
-        local ok = now - (t.t0 or now) >= LOAD_TIMEOUT
-        if not ok then
-            ok = (not t.IsObjectLoaded or t:IsObjectLoaded()) and (not t.mask or not t.mask.IsObjectLoaded or t.mask:IsObjectLoaded())
-        end
+        local ok = (not t.IsObjectLoaded or t:IsObjectLoaded()) and (not t.mask or not t.mask.IsObjectLoaded or t.mask:IsObjectLoaded())
         if not ok then return 0 end
         t.at = now
         pending[t] = nil
@@ -1052,7 +1057,7 @@ end
 
 local function Off()
     local was = active
-    active, onSince = false, nil
+    active = false
     L:Release()
     L:Hide()
     if holder then holder:SetAlpha(0) end
@@ -1110,7 +1115,6 @@ function L:Draw(cam, v, ppx, ppy, host, pfvw, pfx0, pfy0, pfx1, pfy1)
     end
     if not Setup(host) then return false, false, false end
     if not pinHooked then PinHook() end
-    onSince = onSince or now
     Place(cam, v, ppx, ppy, host)
     -- the level: by physical screen px per ADT tile (both grids nearly the same: the first)
     local g = grids[0] or grids[1]
@@ -1166,7 +1170,9 @@ function L:Draw(cam, v, ppx, ppy, host, pfvw, pfx0, pfy0, pfx1, pfy1)
         ReleaseCopies(levels[1])
         busy = true
     end
-    if not active and (whole or now - onSince >= LOAD_TIMEOUT) then
+    -- (the imagery takes over once its backdrop is in, however long that takes - (1.8.3) up to 1.8.2 after
+    -- LOAD_TIMEOUT too, loaded or not: LoadA; as retail's world switch waits for its backdrop)
+    if not active and whole then
         active = true
         holder:SetAlpha(1)
         if ns.Render then ns.Render:MarkArtDirty() end
@@ -1195,7 +1201,7 @@ hooksecurefunc(ns.Render, "HideAll", function() L:Hide() end)
 hooksecurefunc(ns.Render, "ReleaseAll", function()
     if not (WorldMapFrame and WorldMapFrame:IsShown()) then
         L:Release()
-        active, onSince = false, nil
+        active = false
         if holder then holder:SetAlpha(0) end
     end
 end)
@@ -1206,9 +1212,13 @@ function L:ZoomLines(out)
     local t = target and levels[target]
     if not (t and view.adtPhys) then return end
     local what = t.i == CL and "the game's own minimap tiles" or ("composite %d px per tile"):format(t.px)
-    out[#out + 1] = ("Minimap imagery: %s, %.2f texels per screen pixel; fog %.2f / %.2f (%s)"):format(what,
+    -- ((1.8.3) the pictures the client has not loaded yet: a slow load shows here, its level kept under it - LoadA)
+    local loading = 0
+    for _ in pairs(pending) do loading = loading + 1 end
+    out[#out + 1] = ("Minimap imagery: %s, %.2f texels per screen pixel; fog %.2f / %.2f (%s)%s"):format(what,
         t.px / view.adtPhys, fl[0] or 0, fl[1] or 0,
-        L:TilesOn() and ("client tiles from %.1f"):format(CLIENT_IN) or "client tiles off: /unroll imagerytiles")
+        L:TilesOn() and ("client tiles from %.1f"):format(CLIENT_IN) or "client tiles off: /unroll imagerytiles",
+        loading > 0 and ("; %d pictures still loading"):format(loading) or "")
 end
 
 -- (tests, /unroll debug) counts
