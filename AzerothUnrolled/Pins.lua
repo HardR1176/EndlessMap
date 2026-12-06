@@ -155,19 +155,8 @@ local function CVarOn(name)
 end
 
 -- The icon of an atlas, at most `side` px on its long side (its own shape); nil when the client has no such atlas
-local function AtlasPic(atlas, side)
-    if not Str(atlas) then return nil end
-    local w, h = side, side
-    if C_Texture and C_Texture.GetAtlasInfo then
-        local info = Call(C_Texture.GetAtlasInfo, atlas)
-        if type(info) ~= "table" then return nil end
-        if Num(info.width) and Num(info.height) and info.width > 0 and info.height > 0 then
-            local k = side / math.max(info.width, info.height)
-            w, h = info.width * k, info.height * k
-        end
-    end
-    return { atlas = atlas, w = w, h = h }
-end
+-- ((1.9.0-beta20) Util.lua's ns.AtlasPic: WoW Forever's entrances and flight masters take theirs the same way, Labels.lua)
+local AtlasPic = ns.AtlasPic
 
 -- An area POI's icon as Blizzard's pin draws it (BaseMapPoiPinMixin:SetTexture): its atlas - with its texture kit's prefix
 -- (ATLAS_WITH_TEXTURE_KIT_PREFIX) -, else the minimap's POI icons at its index
@@ -209,6 +198,13 @@ local function Band(it)
     it.worldOff, it.ownFrom = (not zoneLike) and questG or nil, (not zoneLike) and 1 or nil
 end
 
+-- ((1.9.0-beta10) the kinds the game's map draws over other add-ons' icons: Blizzard_WorldMap.lua's pin levels put its
+-- quests of the log (the tracked one's waypoint too), quest offers, bonus objectives, world quests and events above
+-- PIN_FRAME_LEVEL_AREA_POI, the level of HereBeDragons' pins - Questie's icons -, its flight points, delve and dungeon
+-- entrances below, its points of interest and quest hubs at it. In the no-writes view these are drawn over the icon layer
+-- (Labels.lua SetUpper, NoWrites.lua MarkLayer) and take the mouse there (THE MOUSE, Place); the old way unchanged.)
+local OVER_ICONS = { quest = true, waypoint = true, bonus = true, world = true, offer = true, event = true }
+
 -- (the item, or nil; quest: (1.4.0-beta11) its icon alone - no name printed -, drawn whatever lies there)
 local function Upsert(e, M, seen, key, px, py, text, kind, style, pic, info, quest)
     if not (text and pic) then return end
@@ -229,6 +225,13 @@ local function Upsert(e, M, seen, key, px, py, text, kind, style, pic, info, que
         pins[#pins + 1] = it
     end
     it.iconOnly, it.always, it.zmin = quest or nil, quest or nil, nil
+    -- ((1.9.0-beta10) over other add-ons' icons if the game's map draws its kind there - OVER_ICONS; its widgets made again
+    -- on that layer when that changes: Labels.lua SetUpper)
+    local over = (info and OVER_ICONS[info.kind]) or nil
+    if it.upper ~= over then
+        if it.fs or it.dot then Labels:Reset(it) end
+        it.upper = over
+    end
     Band(it)
     seen[key] = true
     return it
@@ -653,6 +656,8 @@ end
 local function Ours()
     local core, db = ns.Core, ns.db
     if not (db ~= nil and db.enabled ~= false and core ~= nil and core.State ~= nil and core.State() ~= "off") then return false end
+    -- ((1.9.0-beta1) the no-writes view: Blizzard's pins are left as they are - its canvas lies hidden under the view)
+    if ns.LeaveMap and ns.LeaveMap() then return false end
     -- ((1.6.0) WoW Forever: only while ours stand in - its switch on, the label layer drawn, at rest too -, Blizzard's own
     -- else: there they lie where ours would. On retail they stay hidden: they do not lie where the add-on draws their maps)
     return RETAIL or (questG ~= false and db.labels ~= false and db.labelsAtRest ~= false)
@@ -769,11 +774,12 @@ end
 ---------------------------------------------------------------------------
 -- (half the side of a marker's icon square for the hit test)
 local function Half(it) return (it.pic and math.max(it.pic.h, it.pic.bh or 0) / 2 or 8) + HIT_PAD end
-function PN:HitTest(x, y)
+-- (overOnly: (1.9.0-beta10) the markers drawn over other add-ons' icons alone - Under)
+function PN:HitTest(x, y, overOnly)
     if not (x and y) then return nil end
     local best, bd
     for _, it in ipairs(pins) do
-        if it.shown and it.sx and (it.alpha or 0) >= 0.5 and not it.off then
+        if it.shown and it.sx and (it.alpha or 0) >= 0.5 and not it.off and (it.upper or not overOnly) then
             local half = Half(it)
             local hit = (math.abs(x - it.sx) <= half and math.abs(y - it.sy) <= half)
                 or (it.x0 and x >= it.x0 and x <= it.x1 and y >= it.y0 and y <= it.y1)
@@ -828,12 +834,14 @@ local function Shift() return Call(IsShiftKeyDown) == true end
 local function ChatLink(id)
     return ChatFrameUtil ~= nil and Call(ChatFrameUtil.TryInsertQuestLinkForQuestID, id) == true
 end
+-- ((1.9.0-beta1) each call that makes the game fire an event its map listens to - C_SuperTrack's, the quest watches -
+-- through Util.lua's C3, as Call, so the probe P1 can tell whether those events arrive inside the call: NoWrites.lua)
 -- (POIButtonMixin:OnClick)
 local function ClickQuest(it)
     local S, L, id = C_SuperTrack, C_QuestLog or {}, it.info.id
     if IsTracked(it) then -- (self:IsSelected())
         Sound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
-        Call(S.ClearAllSuperTracked)
+        ns.C3("C_SuperTrack.ClearAllSuperTracked", S.ClearAllSuperTracked)
         return
     end
     Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
@@ -842,13 +850,13 @@ local function ClickQuest(it)
         if Shift() then
             -- (QuestUtil.CanRemoveQuestWatch: not in the New Player Experience)
             local U = QuestUtil
-            if not (U and U.CanRemoveQuestWatch) or Call(U.CanRemoveQuestWatch) == true then Call(L.RemoveQuestWatch, id) end
+            if not (U and U.CanRemoveQuestWatch) or Call(U.CanRemoveQuestWatch) == true then ns.C3("C_QuestLog.RemoveQuestWatch", L.RemoveQuestWatch, id) end
             return
         end
     else
-        Call(L.AddQuestWatch, id)
+        ns.C3("C_QuestLog.AddQuestWatch", L.AddQuestWatch, id)
     end
-    Call(S.SetSuperTrackedQuestID, id)
+    ns.C3("C_SuperTrack.SetSuperTrackedQuestID", S.SetSuperTrackedQuestID, id)
 end
 -- (WorldQuestPinMixin:OnMouseClickAction)
 local function ClickWorld(it)
@@ -860,36 +868,37 @@ local function ClickWorld(it)
     if Shift() then
         if w == MANUAL or (w == AUTO and selected) then
             Sound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
-            Call(L.RemoveWorldQuestWatch, id)
+            ns.C3("C_QuestLog.RemoveWorldQuestWatch", L.RemoveWorldQuestWatch, id)
         else
             Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
-            Call(L.AddWorldQuestWatch, id, MANUAL)
+            ns.C3("C_QuestLog.AddWorldQuestWatch", L.AddWorldQuestWatch, id, MANUAL)
         end
     elseif selected then
         Sound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
-        Call(S.SetSuperTrackedQuestID, 0)
+        ns.C3("C_SuperTrack.SetSuperTrackedQuestID", S.SetSuperTrackedQuestID, 0)
     else
         Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
-        if w ~= MANUAL then Call(L.AddWorldQuestWatch, id, AUTO) end
-        Call(S.SetSuperTrackedQuestID, id)
+        if w ~= MANUAL then ns.C3("C_QuestLog.AddWorldQuestWatch", L.AddWorldQuestWatch, id, AUTO) end
+        ns.C3("C_SuperTrack.SetSuperTrackedQuestID", S.SetSuperTrackedQuestID, id)
     end
 end
 -- (SuperTrackablePinMixin:OnMouseClickAction: the waypoint set, or taken off)
 local function ClickPin(it)
     local S = C_SuperTrack
     if IsTracked(it) then
-        Call(S.ClearAllSuperTracked)
+        ns.C3("C_SuperTrack.ClearAllSuperTracked", S.ClearAllSuperTracked)
         Sound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
     else
         Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
-        Call(S.SetSuperTrackedMapPin, PinType(it), it.info.id)
+        ns.C3("C_SuperTrack.SetSuperTrackedMapPin", S.SetSuperTrackedMapPin, PinType(it), it.info.id)
     end
 end
 
 -- (RetailDoors.lua OnCanvasClick, a click no door took) true: the click was ours
 function PN:OnCanvasClick(button)
     if button ~= "LeftButton" or not ns.Core then return false end
-    local it = PN:HitTest(ns.Core.CursorPos())
+    -- ((1.9.0-beta10) the marker whose mouse frame took the press, else the one nearest the cursor)
+    local it = PN:MouseMarker() or PN:HitTest(ns.Core.CursorPos())
     if not it then return false end
     -- ((1.6.0) a quest is tracked in combat too, as Blizzard's quest pin does it (POIButtonMixin:OnClick: C_SuperTrack and
     -- (1.6.2) C_QuestLog's watches, no protected call) - its own pin, hidden, takes no click; another marker's waypoint
@@ -997,9 +1006,17 @@ local function Under()
     local core = ns.Core
     if not (core and core.Settled and core.Settled() and WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame.ScrollContainer
         and WorldMapFrame.ScrollContainer:IsMouseOver()) then return nil end
+    -- ((1.9.0-beta1) the no-writes view: only while the mouse is on the view - not on a frame above it, another add-on's
+    -- icon on the view (Core.IconLayer), a button; (1.9.0-beta10) over such an icon the markers the game's map draws over
+    -- it, OVER_ICONS - their mouse frame takes the mouse there next (Place), as Blizzard's quest pin over Questie's icon)
+    local overIcon = false
+    if ns.LeaveMap and ns.LeaveMap() and not core.MouseOnView() then
+        if not (core.MouseOnIcon and core.MouseOnIcon()) then return nil end
+        overIcon = true
+    end
     local x, y = core.CursorPos()
     if OnDoor(x, y) then return nil end
-    return PN:HitTest(x, y)
+    return PN:HitTest(x, y, overIcon)
 end
 
 -- ((1.6.3) THE MOUSE: the marker under the cursor takes it where Blizzard's pin of its kind would. Blizzard's map pins are
@@ -1018,7 +1035,11 @@ end
 -- OnGlobalMouseDown), right clicks go through as Blizzard's pins let them (MapCanvasPinMixin:CheckMouseButtonPassthrough).
 -- SetPassThroughButtons cannot be called in combat: the frame is made out of combat, until then the markers take no mouse,
 -- as in 1.6.2. The hover's name shows while that frame has the mouse - as Blizzard's pin's OnMouseEnter, not under a frame
--- above it.)
+-- above it. (1.9.0-beta10) The no-writes view: our catcher takes the mouse for the whole view and other add-ons' icons lie
+-- on the icon layer over it (NoWrites.lua THE STRATA), so this frame is lifted over them (NW.Lift: in the strata over
+-- the map's, at NoWrites.lua MARK_LEVEL) and stands only under the markers the game's map draws over such icons
+-- (OVER_ICONS - drawn there too); the others' hover is the catcher's, under any icon. Its press is the map's there
+-- (Core.lua OnGlobalMouseDown: our click on release), a right click the map's too, as qp.rightclick's.)
 local MOUSE_LEVEL = { quest = "PIN_FRAME_LEVEL_ACTIVE_QUEST", waypoint = "PIN_FRAME_LEVEL_ACTIVE_QUEST",
     bonus = "PIN_FRAME_LEVEL_BONUS_OBJECTIVE", world = "PIN_FRAME_LEVEL_WORLD_QUEST", offer = "PIN_FRAME_LEVEL_QUEST_OFFER",
     hub = "PIN_FRAME_LEVEL_AREA_POI", poi = "PIN_FRAME_LEVEL_AREA_POI", event = "PIN_FRAME_LEVEL_AREA_POI_EVENT",
@@ -1054,10 +1075,21 @@ local function MakeMouse()
     mouse:SetScript("OnClick", function(_, button)
         if ns.Core and ns.Core.Click then ns.Core.Click(button) end
     end)
+    -- ((1.9.0-beta10) the no-writes view: in the strata over the map's, over other add-ons' icons - NoWrites.lua NW.Lift)
+    if ns.NoWrites and ns.NoWrites.Lift then ns.NoWrites.Lift(mouse, ns.NoWrites.MARK_LEVEL, true) end
 end
 local function Place(it)
     if not mouse then return end
-    local level = it and it.sx and MouseLevel(it)
+    local level
+    if it and it.sx then
+        if ns.LeaveMap and ns.LeaveMap() then
+            -- ((1.9.0-beta10) the no-writes view: only a marker the game's map draws over other add-ons' icons, at the
+            -- level of their layer - NoWrites.lua MarkLayer; the others' hover is the catcher's - Under)
+            level = it.upper and ns.NoWrites and ns.NoWrites.MARK_LEVEL or nil
+        else
+            level = MouseLevel(it)
+        end
+    end
     if not level then
         if mouse:IsShown() then mouse:Hide() end
         mouse.it = nil
@@ -1067,21 +1099,20 @@ local function Place(it)
     if mouse.x0 ~= x0 or mouse.y0 ~= y0 or mouse.x1 ~= x1 or mouse.y1 ~= y1 then
         mouse.x0, mouse.y0, mouse.x1, mouse.y1 = x0, y0, x1, y1
         mouse:ClearAllPoints()
-        mouse:SetPoint("TOPLEFT", mouse:GetParent(), "TOPLEFT", x0, -y0)
+        -- (the view's corner: in the no-writes view its parent is WorldMapFrame - NoWrites.lua NW.Lift)
+        mouse:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", x0, -y0)
         mouse:SetSize(x1 - x0, y1 - y0)
     end
-    if mouse.level ~= level then
-        mouse.level = level
-        ns.SetLevelFixed(mouse, level)
-    end
+    if mouse:GetFrameLevel() ~= level then ns.SetLevelFixed(mouse, level) end
     mouse.it = it
     if not mouse:IsShown() then mouse:Show() end
 end
 -- (Core.lua OnGlobalMouseDown: a press on it is a press on the map)
 function PN:IsMouse(f) return f ~= nil and f == mouse end
+-- ((1.9.0-beta10) the old way's rest, or the no-writes view's - a hold: Core.lua AtRest)
 local function AtRest()
     local core = ns.Core
-    return core ~= nil and core.State ~= nil and core.State() == "rest"
+    return core ~= nil and core.AtRest ~= nil and core.AtRest() == true
 end
 local function Focus()
     if GetMouseFoci then
@@ -1089,6 +1120,10 @@ local function Focus()
         return type(foci) == "table" and foci[1] or nil
     end
     if GetMouseFocus then return GetMouseFocus() end
+end
+-- (the marker whose mouse frame has the mouse now - PN:OnCanvasClick)
+function PN:MouseMarker()
+    if mouse and mouse:IsShown() and Focus() == mouse then return mouse.it end
 end
 -- (every frame the map is open: the cursor moved, the frame goes with it - before the client next looks what the mouse is over)
 local cursorX, cursorY
@@ -1199,8 +1234,12 @@ ev:SetScript("OnEvent", function(_, event, a1)
         if WorldMapFrame then
             if WorldMapFrame.AcquirePin then hooksecurefunc(WorldMapFrame, "AcquirePin", OnAcquire) end
             if WorldMapFrame.RemoveAllPinsByTemplate then hooksecurefunc(WorldMapFrame, "RemoveAllPinsByTemplate", Released) end
-            -- ((1.8.2) the map pin's share while the pin is made under the map's taint - ShareClick above)
-            if WorldMapFrame.AddGlobalPinMouseActionHandler then WorldMapFrame:AddGlobalPinMouseActionHandler(ShareClick, 100) end
+            -- ((1.8.2) the map pin's share while the pin is made under the map's taint - ShareClick above; (1.9.0-beta1) the
+            -- old way's alone: registered once it may write the map - Util.lua WhenMapWritable; the no-writes view draws
+            -- the pin itself, NoWrites.lua)
+            if WorldMapFrame.AddGlobalPinMouseActionHandler then
+                ns.WhenMapWritable(function() WorldMapFrame:AddGlobalPinMouseActionHandler(ShareClick, 100) end)
+            end
             -- ((1.6.0) a quest's details opened or closed in the quest log: the quests read again - ReadQuests' focus)
             for _, fn in ipairs({ "QuestMapFrame_ShowQuestDetails", "QuestMapFrame_CloseQuestDetails" }) do
                 if type(_G[fn]) == "function" then hooksecurefunc(fn, Dirty) end
@@ -1249,6 +1288,8 @@ function PN:SetQuestZoom(g)
     if ns.Core and ns.Core.Redraw then ns.Core.Redraw() end
 end
 function PN:QuestZoom() return questG end
+-- ((1.9.0-beta4) QuestAreas.lua: one of our markers' tooltips is up - the quest areas' then gives way)
+function PN:TipShown() return tip ~= nil and tip:IsShown() end
 
 -- (tests) the markers, the maps read, Blizzard's pins hidden
 PN.T = { pins = pins, maps = maps, hidden = hidden, Hiding = function() return hiding end, Hot = function() return hot end,

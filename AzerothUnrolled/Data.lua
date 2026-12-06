@@ -59,3 +59,18 @@ ns.INSTANCES = {
 
 -- Which continent map each instance map sits on.
 ns.CONTINENT_FOR_INSTANCE = { [0] = 1415, [1] = 1414 }
+
+-- (1.9.0-beta16) Maps on no map of Azeroth, placed by the add-on. Zephras Isle (uiMap 2521, art 2031, the skycutter's
+-- island) is its own instance (2991): the game gives it no rect on the world map (C_Map.GetMapRectOnMap(2521, 947) is
+-- zero). The author put it in the open sea at the top of the world map, between the small islands there and the
+-- Eastern Kingdoms' north (the circle in their screenshot, centre about 0.685, 0.094), at the Eastern Kingdoms' scale:
+-- its 5562.5 x 3708.3 yd (Map 2991's region) at the yards per world-map unit of the Eastern Kingdoms on the world map
+-- (0.3461 / 15466.7 across, 0.7697 / 22933.3 down) is 0.1245 x 0.1245. rc = { x0, x1, y0, y1 } on the world map (947);
+-- inst = its UnitPosition instance (Follow.lua: the arrow there); art = the art it was placed for (Util.lua WorldRect
+-- uses rc only while the map still has that art).
+ns.PLACED_MAPS = {
+    [2521] = { art = 2031, inst = 2991, rc = { 0.62275, 0.74725, 0.03175, 0.15625 } }, -- Zephras Isle
+}
+-- ((1.9.0-beta17) a placed map's instance -> that map: ns.WorldPosToMap there - the minimap imagery places Zephras Isle's
+-- grid by it, MinimapLayer.lua Grids)
+for id, pl in pairs(ns.PLACED_MAPS) do ns.CONTINENT_FOR_INSTANCE[pl.inst] = id end

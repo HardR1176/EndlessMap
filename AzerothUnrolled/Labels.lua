@@ -26,8 +26,12 @@ local Labels = {}
 ns.Labels = Labels
 
 local layer
+local upper -- ((1.9.0-beta10) the frame the markers flagged it.upper are drawn on - NoWrites.lua MarkLayer; nil: layer)
 local items = {}
 local taxiLoaded = {}
+-- ((1.9.0-beta21) townAt[uiMapID][name]: a town of that name in that zone (TownData.lua) - a flight master named after it
+-- (LoadTaxi: "Sentinel Hill, Westfall" is "Sentinel Hill") shows its icon alone while the towns show: one name, not two)
+local townAt = {}
 local placed = {}
 local placedGhost = {} -- (1.0.0 review) placed[i..i+3] is a placeholder's name + icon rect (placedGhost[i])
 -- (1.0.0) placed[i..i+3] belongs to a label the city switch is fading right now (it.soft: a capital's name giving way
@@ -61,6 +65,10 @@ local STYLE = {
     raid      = { size = 11, r = 1.00, g = 0.50, b = 0.20, prio = 50, dot = 12, icon = true },
     dungeon   = { size = 10, r = 0.40, g = 1.00, b = 0.40, prio = 40, dot = 10, icon = true },
     flight    = { size = 9,  r = 1.00, g = 1.00, b = 0.60, prio = 20, dot = 5 },
+    -- ((1.9.0-beta21) WoW Forever's towns and villages (TownData.lua), each with the game's town icon: below the zone names
+    -- (they never push one off the map), a village below a town)
+    town      = { size = 10, r = 0.95, g = 0.88, b = 0.66, prio = 27, dot = 5 },
+    village   = { size = 9,  r = 0.90, g = 0.85, b = 0.68, prio = 23, dot = 5 },
     cave      = { size = 10, r = 0.92, g = 0.84, b = 0.64, prio = 25 }, -- (1.2.0) a cave's name (Caves.lua), with its picture
     subzone   = { size = 10, r = 0.93, g = 0.89, b = 0.78, prio = 22 }, -- (1.3.0) a sub-zone's name over the minimap imagery
     -- (1.0.0) placeholders (Doors.lua): hollow grey diamonds with grey names, placed after every other label (so they
@@ -69,6 +77,30 @@ local STYLE = {
     ghostRaid    = { size = 11, r = 0.66, g = 0.66, b = 0.66, prio = 15, dot = 12, icon = true, hollow = true },
 }
 Labels.STYLE = STYLE -- (Dungeon.lua: the portal icons on entrance maps look the same)
+
+-- ((1.9.0-beta20) WoW Forever: the game's own icons - the author: "the icons are a good idea though for locations like
+-- cities and dungeons", "flight masters are ok to do as well" - each as Blizzard's map draws it: an instance entrance the
+-- atlas of its kind (Blizzard_UIPanels_Game MapLegendFrameData.lua: Dungeon, Raid - DungeonEntrancePinTemplate's), a
+-- placeholder's (Doors.lua) greyed; a flight master its node's own (LoadTaxi). Their size retail's (Pins.lua FP_SIZE).
+-- Up to beta 19 coloured diamonds and dots; Dungeon.lua's icons on the entrance maps the same (Labels.EntrancePic).)
+local ENTRANCE_ATLAS = { dungeon = "Dungeon", raid = "Raid", ghostDungeon = "Dungeon", ghostRaid = "Raid" }
+local ENTRANCE_SIZE, FLIGHT_SIZE = 18, 18
+local function EntrancePic(key)
+    local atlas = ENTRANCE_ATLAS[key]
+    local p = atlas and ns.AtlasPic(atlas, ENTRANCE_SIZE)
+    if p and STYLE[key].hollow then p.desat, p.tint = true, { 0.8, 0.8, 0.8 } end
+    return p
+end
+Labels.EntrancePic = EntrancePic
+-- ((1.9.0-beta21) the capitals and towns the same: the atlases Blizzard's continent maps mark a city and a town with
+-- (poi-majorcity, poi-town - in this client's UiTextureAtlasMember, 32 x 32) - the author asked for Blizzard's map icons,
+-- for "Dungeons and raids, Capital cities, Towns". (TownData.lua's icon numbers are the old vanilla sheet's: in this
+-- client's Interface/Minimap/POIIcons they are other pictures now, a graveyard and a tower.)
+local PLACE_PIC = { city = { "poi-majorcity", 20 }, town = { "poi-town", 16 }, village = { "poi-town", 14 } }
+local function PlacePic(key)
+    local d = PLACE_PIC[key]
+    return d and ns.AtlasPic(d[1], d[2])
+end
 
 -- Half the height a dot takes: entrance icons are 45-degree diamonds (their
 -- tips reach dot * sqrt(1/2)) with a 2 px dark rim.
@@ -114,6 +146,7 @@ local function AlphaFor(kind, z, owner, v, mm)
     elseif kind == "raid" then return ns.Band(z, 0.08, 0.16)
     elseif kind == "dungeon" then return ns.Band(z, 0.20, 0.35)
     elseif kind == "flight" then return ns.Band(z, 0.50, 0.70)
+    elseif kind == "town" then return ns.Band(z, 0.25, 0.40) -- ((1.9.0-beta21) with a zone's dungeons, a little after)
     end
     return 0
 end
@@ -148,6 +181,7 @@ local function AddRow(d)
         it.iconOnly = d.iconOnly
         it.door, it.noClick = d.door, d.noClick
         if d.style and STYLE[d.style] then it.style, it.ghost = STYLE[d.style], STYLE[d.style].hollow end
+        it.pic = EntrancePic((d.style and STYLE[d.style]) and d.style or d[5]) -- ((1.9.0-beta20) the game's icon of its kind)
         entrances[#entrances + 1] = it
     end
     return it
@@ -172,13 +206,32 @@ function Labels:Build()
             Add(e.cx, e.cy, e.name, "continent", e)
         elseif capital[e.id] then
             local it = Add(e.cx, e.cy, e.name, "city", e)
-            if it then it.capital = e.id end -- (1.0.0: gives way to the zone's printed banner, see Labels:Draw)
+            if it then
+                it.capital = e.id -- (1.0.0: gives way to the zone's printed banner, see Labels:Draw)
+                it.pic = PlacePic("city") -- ((1.9.0-beta21) the game's city icon)
+            end
         else
             Add(e.cx, e.cy, e.name, "zone", e)
         end
     end
 
     for _, d in ipairs(ns.INSTANCES) do AddRow(d) end
+    -- ((1.9.0-beta21) WoW Forever's towns and villages - TownData.lua; retail has none: Blizzard's own map names its towns)
+    for _, t in ipairs(ns.TOWNS or {}) do
+        local x, y, owner = ns.WorldPosToMap(t[1], t[2], t[3])
+        local name = t[5]
+        if t[4] ~= 0 and C_Map and C_Map.GetAreaInfo then -- (its name in the client's language)
+            local ok, loc = pcall(C_Map.GetAreaInfo, t[4])
+            if ok and type(loc) == "string" and not (issecretvalue and issecretvalue(loc)) and loc ~= "" then name = loc end
+        end
+        local it = x and Add(x, y, name, "town", owner)
+        if it then
+            it.style = STYLE[t[6]] or STYLE.town
+            it.pic = PlacePic(t[6])
+            townAt[owner.id] = townAt[owner.id] or {}
+            townAt[owner.id][name] = true
+        end
+    end
     Labels:BuildDetailIcons()
     if ns.Gilneas then ns.Gilneas:AddLabels(Add) end -- (1.3.1: Gilneas's names - Gilneas.lua: no uiMap there)
 end
@@ -200,6 +253,9 @@ function Labels:AddSubzones()
                 end
                 local it = Add(e.x0 + r[3] * (e.x1 - e.x0), e.y0 + r[4] * (e.y1 - e.y0), name, "subzone", e)
                 if it then
+                    -- ((1.9.0-beta21 review) a town's own name - Goldshire, Elwynn's - gives way to the town's label while
+                    -- the towns show: one name, not two, over the imagery)
+                    it.townName = townAt[id] ~= nil and townAt[id][name] or nil
                     it.pieces = {}
                     for k = 5, #r do it.pieces[#it.pieces + 1] = r[k] end
                 end
@@ -259,8 +315,8 @@ function Labels:BuildDetailIcons()
                 entrances[#entrances + 1] = it
             end
         end
-        -- (the entrance's world icon gives way to the level's portal icons; a level without any - the Scarlet
-        -- Monastery's cave - keeps it)
+        -- (the entrance's world icon gives way to the level's portal icons; a level without any keeps it - the Scarlet
+        -- Monastery's cave did until 1.9.0, when its four wing doors came)
         for _, it in ipairs(def.entrance and def.icons and #def.icons > 0 and entrances or {}) do
             if it.entrance == def.entrance and not it.detail then it.hideFor = def.id end
         end
@@ -329,8 +385,19 @@ local function LoadTaxi(zone)
             if pos.GetXY then px, py = pos:GetXY() else px, py = pos.x, pos.y end
         end
         if not hostile and px and py and px >= 0 and px <= 1 and py >= 0 and py <= 1 and node.name then
-            Add(zone.x0 + (zone.x1 - zone.x0) * px, zone.y0 + (zone.y1 - zone.y0) * py,
+            local it = Add(zone.x0 + (zone.x1 - zone.x0) * px, zone.y0 + (zone.y1 - zone.y0) * py,
                 node.name:match("^[^,]+") or node.name, "flight", zone)
+            -- ((1.9.0-beta20) the node's own icon, as Blizzard's FlightPointPinTemplate draws it: its atlas - a flight
+            -- master found or not yet, its faction's - with its texture kit's prefix (BaseMapPoiPinMixin:SetTexture;
+            -- TaxiMapDocumentation.lua: atlasName never nil))
+            local atlas, kit = node.atlasName, node.textureKit
+            if type(kit) == "string" and kit ~= "" and not (issecretvalue and issecretvalue(kit)) and type(atlas) == "string" then
+                atlas = (ATLAS_WITH_TEXTURE_KIT_PREFIX or "%s-%s"):format(kit, atlas)
+            end
+            if it then
+                it.pic = ns.AtlasPic(atlas, FLIGHT_SIZE)
+                it.townTwin = townAt[zone.id] ~= nil and townAt[zone.id][it.text] or nil -- ((1.9.0-beta21) see townAt)
+            end
         end
     end
 end
@@ -343,17 +410,20 @@ local function EnsureWidgets(it)
     it.fs:SetTextColor(s.r, s.g, s.b)
     it.fs:SetText(it.text)
     if it.pic then
-        -- ((1.4.0-beta10, retail: RetailPins.lua) the game's own icon of the place - its atlas, or a file and its coords)
+        -- ((1.4.0-beta10, retail: RetailPins.lua) the game's own icon of the place - its atlas, or a file and its coords;
+        -- (1.9.0-beta10) made on the frame over other add-ons' icons when its kind is drawn there - SetUpper)
         local p = it.pic
-        it.dot = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        local host = (it.upper and upper) or layer
+        it.dot = host:CreateTexture(nil, "OVERLAY", nil, 2)
         if p.atlas then it.dot:SetAtlas(p.atlas) else it.dot:SetTexture(p.file) end
         if p.tc then it.dot:SetTexCoord(p.tc[1], p.tc[2], p.tc[3], p.tc[4]) end
         if p.tint then it.dot:SetVertexColor(p.tint[1], p.tint[2], p.tint[3]) end
+        if p.desat and it.dot.SetDesaturated then it.dot:SetDesaturated(true) end -- ((1.9.0-beta20) a placeholder's)
         it.dot:SetSize(p.w, p.h)
         it.dot:Hide()
         if p.base then
             -- ((1.4.0-beta11) its base under it - a quest's round button, POIButton's NormalTexture - in the rim's place)
-            it.rim = layer:CreateTexture(nil, "OVERLAY", nil, 1)
+            it.rim = host:CreateTexture(nil, "OVERLAY", nil, 1)
             it.rim:SetAtlas(p.base)
             it.rim:SetSize(p.bw or p.w, p.bh or p.h)
             it.rim:Hide()
@@ -582,6 +652,8 @@ function Labels:Draw(cam, v)
         local band -- ((1.8.0) an it.anyZoom item's zoom band: past it the item stays, its icon alone)
         if sx > -60 and sx < W + 60 and sy > -20 and sy < H + 20
             and (it.kind ~= "flight" or ns.db.flightPaths)
+            and (it.kind ~= "town" or ns.db.towns ~= false) -- ((1.9.0-beta21) /unroll towns)
+            and not (it.townName and ns.db.towns ~= false) -- (its town's label names it - AddSubzones)
             and ns.db[it.style.gate or (it.style.icon and "dungeonIcons" or "placeNames")] ~= false -- (Azeroth Unrolled 1.0.0: the two halves of the layer; 1.4.0-beta3: a style's own gate)
             and not it.off and not (it.ghost and ns.db.doorHints == false) -- (1.0.0: retired / placeholders off)
             and not it.owner.spaceHidden then -- (1.4.0, retail: a map the game does not show now - RetailSpace.lua)
@@ -622,6 +694,10 @@ function Labels:Draw(cam, v)
             end
             -- (1.3.0: a sub-zone's name; 1.3.1: the fog of war - Gilneas's, it.areaID)
             if (it.pieces or it.areaID) and a > 0 and not SubzoneExplored(it) then a = 0 end
+            -- ((1.9.0-beta13, the no-writes view) a marker of a kind drawn over other add-ons' icons (it.upper: Pins.lua
+            -- OVER_ICONS) that lies on one of them gives way - that icon alone shows there, with its own tooltip and clicks
+            -- (IconHost.lua IH.Covers: the author's choice where our quest "?" and Questie's overlap, "questie")
+            if it.upper and a > 0 and ns.IconHost and ns.IconHost.Covers(sx, sy, ItemHalf(it) or 8) then a = 0 end
             it.soft = nil
             if it.detail or it.hideFor then
                 a = DetailFade(it, a)
@@ -683,7 +759,7 @@ function Labels:Draw(cam, v)
         local it = sortBuf[i]
         it.iconKept = nil
         if it.portal and it.style.icon then
-            local half = DotHalf(it.style)
+            local half = ItemHalf(it) -- ((1.9.0-beta20) its picture's when it has one)
             if it.sx + half >= 0 and it.sx - half <= W and it.sy + half >= 0 and it.sy - half <= H then
                 placed[count + 1], placed[count + 2], placed[count + 3], placed[count + 4] = it.sx - half, it.sy - half, it.sx + half, it.sy + half
                 placedGhost[count + 1] = false
@@ -706,16 +782,20 @@ function Labels:Draw(cam, v)
         local x0, x1 = cx - tw / 2 - 2, cx + tw / 2 + 2
         local y0, y1 = ty - th / 2, ty + th / 2
         if half and not it.iconKept then y1 = cy + half end -- (iconKept: the name's own rect - its icon has one already)
-        local text = not it.iconOnly and not it.hereOnly and not it.farOnly
+        -- ((1.9.0-beta21) a flight master named after its town, while the towns show: its icon alone - and, as every item
+        -- of that kind, an icon alone kept where it has room, whatever its style)
+        local alone = it.iconOnly or (it.townTwin and ns.db.towns ~= false)
+        local text = not alone and not it.hereOnly and not it.farOnly
         if not text then x0, y0, x1, y1 = cx - half, cy - half, cx + half, cy + half end
         -- (1.0.0 review) a placeholder whose name the map's edge would cut (The Drowned City, at Stranglethorn's west edge)
         -- has the name moved inside the map while its icon is on it (the icon stays at its point); an icon leaving the map
-        -- takes the name along beside it, so the name never jumps while the map moves
+        -- takes the name along beside it, so the name never jumps while the map moves. (1.9.0) A door's too (Doors.lua: a
+        -- row of ns.FOREVER_DOORS or a learned door) - The Drowned City is a door now, still at that edge
         local tx, soft = cx, 0 -- (soft: how much a part-faded label of the city switch covers this one, see placedSoft)
         -- ((1.4.0-beta12, retail) every icon's name kept on the map so, not a placeholder's alone, and one the map's top edge
         -- would cut above its icon goes under it - the player's 1.4.0-beta11 photo 4: a raid's door at the top edge, its
         -- name above it off the map, the door nameless)
-        local keepIn = half and (it.ghost or ns.FLAVOR == "retail")
+        local keepIn = half and (it.ghost or it.door ~= nil or ns.FLAVOR == "retail")
         local below = false
         if text and keepIn and tw + 8 < W then
             tx = math.max(cx, math.min(tw / 2 + 4, cx + tw / 2 + 4))
@@ -753,7 +833,7 @@ function Labels:Draw(cam, v)
             it.shown = true
             it.x0, it.y0, it.x1, it.y1 = x0, y0, x1, y1
             ShowItem(it, cx, cy, ty, text, tx)
-        elseif not text and (not it.style.icon or x1 < 0 or x0 > W or y1 < 0 or y0 > H
+        elseif not text and ((not it.style.icon and not alone) or x1 < 0 or x0 > W or y1 < 0 or y0 > H
             or (not it.here and not it.always and not it.farOnly and Overlaps(x0, y0, x1, y1, count, it.ghost, it.detail))) then
             -- ((1.8.0) it.farOnly - the tram's door past its own zoom: a way's marker as Portals.lua's hubs, it.always - never
             -- gives way to a name)
@@ -869,6 +949,17 @@ function Labels:Reset(it)
     it.tw = nil
 end
 
+-- ((1.9.0-beta10, NoWrites.lua NW.Strata) the frame the markers flagged it.upper - Pins.lua OVER_ICONS: the kinds the
+-- game's map draws over other add-ons' icons - are drawn on (nil: the label layer). Their widgets are made again there
+-- (Reset), never moved: a texture given another parent drew nothing in the client (docs/retail-engine.md, the shared pool).
+function Labels:SetUpper(f)
+    if upper == f then return end
+    upper = f
+    for _, it in ipairs(items) do
+        if it.upper and (it.fs or it.dot) then Labels:Reset(it) end
+    end
+end
+
 -- (1.0.0, Doors.lua) an item's look (a STYLE key: a placeholder that became a learned door): the old widgets are hidden
 -- and made again, in the new look, when the item is next drawn.
 function Labels:SetStyle(it, key)
@@ -880,4 +971,5 @@ function Labels:SetStyle(it, key)
         if it[k] then it[k]:Hide() it[k] = nil end
     end
     it.style, it.ghost, it.tw = st, st.hollow, nil
+    if it.entrance then it.pic = EntrancePic(key) end -- ((1.9.0-beta20) the game's icon of its new kind)
 end

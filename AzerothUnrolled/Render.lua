@@ -161,7 +161,8 @@ backdrop loaded is the frame's readiness (FindCovers) and no banner is printed
 (BannerShown). (1.8.0) The blend - the imagery button's slider, MinimapLayer:Share
 under 1: the drawn map through the imagery. Consider then keeps all of it as
 without the imagery, and every part is placed at the drawn map's share (dDrawn,
-MMBlend) one level above the holder; the detail levels and the capitals
+MMBlend) two levels above the holder (1.9.0-beta18: a placed map's imagery,
+MinimapLayer.lua, lies one above it); the detail levels and the capitals
 underground whole, as with the imagery alone; Gilneas's page at that share too.
 Gilneas (1.3.1, Gilneas.lua): the land south of Silverpine Forest that the client
 has but draws no map of. Render:Draw hands it the frame (after the levels are
@@ -286,8 +287,10 @@ local xfK, xfKy, xfX, xfY                    -- Emit: layer-px transform (anothe
 local edgeC                                  -- Emit: extra clip {x0, y0, x1, y1, feather} (a picture's edge)
 local dMM = false                            -- (1.3.0) the minimap imagery is the map's art this frame (MinimapLayer.lua)
 -- (1.8.0) the drawn map's share while the imagery shows: 0 the imagery alone (dMM as before 1.8.0), else 1 - its share
--- (MinimapLayer:Share - the imagery button's slider): every part of the drawn map at that alpha over the holder, one level
--- above it - but what the imagery cannot show, the detail levels and the capitals underground, whole as before
+-- (MinimapLayer:Share - the imagery button's slider): every part of the drawn map at that alpha over the holder, two levels
+-- above it ((1.9.0-beta18) one above it: a placed map's imagery - Zephras Isle, MinimapLayer.lua Grids - under the drawn
+-- map's world picture; up to beta 17 one level) - but what the imagery cannot show, the detail levels and the capitals
+-- underground, whole as before
 local dDrawn, lastMode = 1, nil
 
 function Render:Init(parent)
@@ -644,9 +647,14 @@ local function ForEachPieceTile(list, fn)
 end
 
 -- Explored pieces the game shows for a map.
+-- ((1.9.0-beta19) a map with nothing explored: the game returns nothing at all - MapExplorationDocumentation.lua,
+-- GetExploredMapTextures MayReturnNothing; Blizzard's MapExplorationDataProvider tests the result - and that is an empty
+-- list, not "no list": up to beta 18 such a zone got none of its unexplored pieces at fog 0 (BuildPieces), the author's
+-- screenshot: the zones never visited in the continent's art, "like theres a different layer of fog")
 function ExploredList(mapID)
     if not (C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures) then return nil end
     local ok, res = pcall(C_MapExplorationInfo.GetExploredMapTextures, mapID)
+    if ok and res == nil then return {} end
     if not ok or type(res) ~= "table" then return nil end
     local shown = {}
     for _, info in ipairs(res) do
@@ -721,17 +729,44 @@ local function SetRing(f, r)
     for _, tex in ipairs(f.ring) do tex:SetAlpha(r) end
 end
 
+-- Every overlay of a zone (explored or not), from the shipped table.
+local function AllOverlays(mapID)
+    local data = ns.OVERLAYS
+    local artID = data and C_Map.GetMapArtID and C_Map.GetMapArtID(mapID)
+    local rows = artID and data[artID]
+    if not rows then return nil end
+    local list = {}
+    for i, r in ipairs(rows) do
+        local files = {}
+        for k = 5, #r do files[#files + 1] = r[k] end
+        list[i] = { offsetX = r[1], offsetY = r[2], textureWidth = r[3], textureHeight = r[4], fileDataIDs = files }
+    end
+    return list
+end
+
 -- A zone's explored pieces: st.pieces (the mosaic's piece layer, zones seen
 -- from afar) or st.top (the same pieces on top of the zone's picture).
 -- Texture alpha of a part's textures outside its continent's opaque core
 -- (not covered by the continent's core copy, so they fade per texture).
 -- (1.0.0) pa: alpha of the part's city-banner covers (Render.PatchQuads) - the city switch's fade; those of them outside
 -- the core take both.
-local function SetOuter(f, r, pa)
+-- ((1.9.0-beta14) g: alpha of the unexplored areas' own pieces, revealed (f.ghost, BuildPieces) - the unexplored button's
+-- slider; those of them outside the core take both.)
+local function SetOuter(f, r, pa, g)
     r = math.floor(r * 255 + 0.5) / 255
-    if f.outerA ~= r then
+    local moved = f.outerA ~= r
+    if moved then
         f.outerA = r
         for _, tex in ipairs(f.outer) do tex:SetAlpha(r) end
+    end
+    local G = f.ghost
+    if G and #G > 0 then
+        g = math.floor((g or 0) * 255 + 0.5) / 255
+        if moved or f.ghostA ~= g then
+            f.ghostA = g
+            local O = f.ghostOut
+            for _, tex in ipairs(G) do tex:SetAlpha(O[tex] and g * r or g) end
+        end
     end
     local P = f.patch
     if P and #P > 0 then
@@ -765,6 +800,11 @@ end
 -- cell: the zone's ZoneMasks entry when the mosaic draws cells (the piece
 -- layer then also paints over city banners; with MASK_PIECES the pieces are
 -- cut to the cell too), nil otherwise.
+-- ((1.9.0-beta14) The unexplored areas' own pieces as well, under the explored ones (f.ghost), while the unexplored
+-- button's slider is below 100 (Options.lua unexplored): their alpha 1 - its share (SetOuter's g) - at 0 the zone drawn
+-- whole, as if explored. The author: "the transparency does not work for unexplored ... instead it brings back like a
+-- blizzard overlay low rez map" (beta 14's first take faded the zone's own picture, the cell); asked what 0 shows:
+-- "Reveal the real map".)
 local function BuildPieces(st, f, split, cell)
     local e = st.e
     local want = cell and cell.file or false
@@ -773,12 +813,28 @@ local function BuildPieces(st, f, split, cell)
     BeginPart(f, f.cellFile == nil or f.cellFile == want)
     f.cellFile = want
     local list = ExploredList(e.id)
+    f.ghost, f.ghostOut = f.ghost or {}, f.ghostOut or {}
+    wipe(f.ghost)
+    wipe(f.ghostOut)
+    f.ghostA = nil
+    f.ghostOn = ns.UnexploredShare ~= nil and ns.UnexploredShare() < 1
     local m
     if MASK_PIECES and cell and st.lw and f.CreateMaskTexture then
         m = NextMask(f)
         SetMaskFile(m, cell.file)
         m:SetSize(st.lw, st.lh * (e.ky or 1))
         m:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    end
+    if list and st.lw and f.ghostOn then
+        local got, rest = {}, {}
+        for _, p in ipairs(list) do got[("%d:%d:%d:%d"):format(p.offsetX, p.offsetY, p.textureWidth, p.textureHeight)] = true end
+        for _, p in ipairs(AllOverlays(e.id) or {}) do
+            if not got[("%d:%d:%d:%d"):format(p.offsetX, p.offsetY, p.textureWidth, p.textureHeight)] then rest[#rest + 1] = p end
+        end
+        local n0, o0 = f.n, #f.outer
+        EmitPieces(f, rest, st.lw, st.lh, e.ky or 1, -2, split, m)
+        for i = n0 + 1, f.n do f.ghost[#f.ghost + 1] = f.pool[i] end
+        for j = o0 + 1, #f.outer do f.ghostOut[f.outer[j]] = true end
     end
     if list and st.lw then
         local ky = e.ky or 1
@@ -824,21 +880,6 @@ local function BuildCore(st)
         st.hasCore = f.n > 0
     end
     EndPart(f)
-end
-
--- Every overlay of a zone (explored or not), from the shipped table.
-local function AllOverlays(mapID)
-    local data = ns.OVERLAYS
-    local artID = data and C_Map.GetMapArtID and C_Map.GetMapArtID(mapID)
-    local rows = artID and data[artID]
-    if not rows then return nil end
-    local list = {}
-    for i, r in ipairs(rows) do
-        local files = {}
-        for k = 5, #r do files[#files + 1] = r[k] end
-        list[i] = { offsetX = r[1], offsetY = r[2], textureWidth = r[3], textureHeight = r[4], fileDataIDs = files }
-    end
-    return list
 end
 
 -- Footprint: the zone's base picture, but only inside its overlay shapes.
@@ -915,6 +956,9 @@ end
 -- where the footprints leave its unexplored land to the continent's blurry art. Every other zone's land is its cell,
 -- the open sea by its coast too (the 1.0.1 masks): its base would only cover the neighbours with blank parchment.
 local function WholePicture(e)
+    -- ((1.9.0-beta16) a map placed by the add-on - Zephras Isle, Data.lua PLACED_MAPS - lies in the world map's open sea: its
+    -- land alone (its footprint), never its picture's parchment, frame, clouds and towers)
+    if e.placed then return false end
     local c = (ns.db == nil or (ns.db.cells ~= false and ns.db.mosaic ~= false)) and CellOf(e)
     return not (c and c.kind == "zone")
 end
@@ -1945,6 +1989,10 @@ local function BuildVisible(n)
             local want = cell and cell.file or false
             if st.hasFoot ~= nil and st.foot.cellFile ~= want then st.hasFoot = nil end
             if st.hasPieces ~= nil and st.pieces.cellFile ~= want then st.piecesDirty = true end
+            -- ((1.9.0-beta14) the unexplored areas' pieces: built while the unexplored button's slider is below 100)
+            local reveal = ns.UnexploredShare ~= nil and ns.UnexploredShare() < 1
+            if st.hasPieces ~= nil and st.pieces.ghostOn ~= reveal then st.piecesDirty = true end
+            if st.hasTop ~= nil and st.top.ghostOn ~= reveal then st.topDirty = true end
             if it.loadPieces and (st.hasPieces == nil or st.piecesDirty) then
                 BuildPieces(st, st.pieces, CoreSplit(it.e), cell)
                 st.hasPieces, st.piecesDirty = true, false
@@ -2250,7 +2298,7 @@ local function MMBlend()
     local mode = dMM and (dDrawn <= 0 and "alone" or "through") or nil
     if mode and lastMode and mode ~= lastMode then Render:MarkArtDirty() end
     lastMode = mode
-    return mode == "alone", mode == "through" and 1 or 0, dDrawn
+    return mode == "alone", mode == "through" and 2 or 0, dDrawn
 end
 
 function Render:Draw(cam, v)
@@ -2329,6 +2377,8 @@ function Render:Draw(cam, v)
     if ns.Gilneas and ns.Gilneas:Draw(cam, v, dppx, dppy, mmDrawn, pfvw, pfx0, pfy0, pfx1, pfy1) then dbusy = true end
 
     wipe(used)
+    -- ((1.9.0-beta14) the unexplored areas' own pieces, revealed: 1 - the unexplored look's share - BuildPieces, SetOuter)
+    local reveal = 1 - (ns.UnexploredShare and ns.UnexploredShare() or 1)
     for i = 1, n do
         local it = visible[i]
         local st, kind = it.st, it.kind
@@ -2350,6 +2400,7 @@ function Render:Draw(cam, v)
             end
             if kind == "zone" and it.picLevel and st.hasTop and st.top.n > 0 then
                 used[st.top] = true
+                SetOuter(st.top, 1, 0, reveal) -- ((1.9.0-beta14) the unexplored areas' pieces: no split, no banner covers)
                 Place(st.top, it, scale, it.topA * it.mmK, it.picLevel + 1, it.lifted and liftHi)
                 if not it.whole and it.topA > 0.002 then picVis[it.e.id] = tick end -- (1.0.1: its top is its picture)
             end
@@ -2381,7 +2432,7 @@ function Render:Draw(cam, v)
                 end
                 if st.hasPieces and it.loadPieces and st.pieces.n > 0 then
                     used[st.pieces] = true
-                    SetOuter(st.pieces, keep, it.patchA)
+                    SetOuter(st.pieces, keep, it.patchA, reveal)
                     Place(st.pieces, it, scale, (it.pieceOff and it.pieceA / keep or it.pieceA) * it.mmK,
                         it.pieceOff and (lvPieces + it.pieceOff) or lvFoot)
                 end

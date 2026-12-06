@@ -19,7 +19,7 @@ local P = {}
 ns.OptionsPanel = P
 
 local TITLE = ns.TITLE or "Endless Map" -- (Options.lua)
-local TOGGLES = { "enabled", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "imagery", "zoomReadout", "mapFade", "mapButton", -- (1.3.0: + bubbles, imagery; 1.8.2: + mapFade)
+local TOGGLES = { "enabled", "leaveMap", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "imagery", "zoomReadout", "mapFade", "mapButton", -- (1.3.0: + bubbles, imagery; 1.8.2: + mapFade; 1.9.0-beta1: + leaveMap)
     "newsAfterUpdate", "updateNotice" } -- (1.6.1: Share.lua's What's new; 1.8.2: UpdateNotice.lua)
 local CHOICES = { "zoomStep", "maxZoom", "flySpeed", "cityZoom", "caveZoom", "questZoom", "openZoom" } -- (1.6.0: + questZoom)
 local NONE = 0 -- (a dropdown value must be a number: stands for cityZoom = false)

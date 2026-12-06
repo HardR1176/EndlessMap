@@ -129,7 +129,7 @@ function ns.WorldRect(mapID, depth)
     local c = worldRectCache[mapID]
     if c then
         if c == false then return nil end
-        return c[1], c[2], c[3], c[4]
+        return c[1], c[2], c[3], c[4], c[5]
     end
     depth = depth or 0
     local info = C_Map.GetMapInfo(mapID)
@@ -146,8 +146,14 @@ function ns.WorldRect(mapID, depth)
     if not x0 then
         x0, x1, y0, y1 = ns.RectOn(mapID, ns.WORLD_MAP_ID)
     end
-    worldRectCache[mapID] = x0 and { x0, x1, y0, y1 } or false
-    return x0, x1, y0, y1
+    -- (1.9.0-beta16) a map on no map of Azeroth, placed by the add-on (Data.lua PLACED_MAPS: Zephras Isle)
+    local pl = not x0 and ns.PLACED_MAPS and ns.PLACED_MAPS[mapID]
+    local placed = nil
+    if pl and C_Map.GetMapArtID and C_Map.GetMapArtID(mapID) == pl.art then
+        x0, x1, y0, y1, placed = pl.rc[1], pl.rc[2], pl.rc[3], pl.rc[4], true
+    end
+    worldRectCache[mapID] = x0 and { x0, x1, y0, y1, placed } or false
+    return x0, x1, y0, y1, placed
 end
 
 local function ArtSize(mapID)
@@ -160,7 +166,7 @@ end
 
 local function AddMap(mapID, info)
     if maps[mapID] then return maps[mapID] end
-    local x0, x1, y0, y1 = ns.WorldRect(mapID)
+    local x0, x1, y0, y1, placed = ns.WorldRect(mapID)
     local lw, lh = ArtSize(mapID)
     if not x0 or not lw then return nil end
     local e = {
@@ -173,6 +179,7 @@ local function AddMap(mapID, info)
         lw = lw, lh = lh,
         area = (x1 - x0) * (y1 - y0),
         nest = 0,
+        placed = placed, -- ((1.9.0-beta16) its rect is the add-on's: Data.lua PLACED_MAPS)
     }
     maps[mapID] = e
     return e
@@ -337,4 +344,61 @@ end
 -- the view's width at that zoom
 function ns.DepthWidth(v)
     return ns.WidthForZoom(v, ns.maps[ns.WORLD_MAP_ID], ns.DepthZoom())
+end
+
+---------------------------------------------------------------------------
+-- (1.9.0-beta1) The no-writes view (docs/no-writes-view.md): what both modes and both games share
+---------------------------------------------------------------------------
+-- May the add-on write the game's map - the old way's hand-over (Core.lua's SetMapID and view), its handlers in the map's
+-- registries (Core.lua's canvas click handler, Pins.lua's pin action handler, Dungeon.lua's cursor handler)? Not while the
+-- setting leaveMap is on (WoW Forever and Classic Era; retail keeps the old way). The setting alone decides - the add-on
+-- on or off, the Gamepad UI or not: a handler registered is a write into the map's Lua state, which only a /reload clears.
+local waitingWrites = {} -- (the old way's registrations, waiting for it: WhenMapWritable)
+function ns.MapWritable()
+    local db = ns.db
+    return not (db ~= nil and db.leaveMap == true and ns.FLAVOR ~= "retail")
+end
+-- fn now, or the first time the old way may write the map (leaveMap turned off: Options.lua -> Core.lua ModeChanged ->
+-- FlushMapWritable); once each
+function ns.WhenMapWritable(fn)
+    if ns.MapWritable() then fn() else waitingWrites[#waitingWrites + 1] = fn end
+end
+function ns.FlushMapWritable()
+    if not ns.MapWritable() then return end
+    local list = waitingWrites
+    waitingWrites = {}
+    for _, fn in ipairs(list) do fn() end
+end
+
+-- (C3) A call of the add-on's that makes the game fire events its map listens to - C_SuperTrack's, C_Map.SetUserWaypoint /
+-- ClearUserWaypoint, C_QuestLog's watches, SetCVar (Pins.lua, Options.lua, NoWrites.lua): made here, so the probe P1
+-- (NoWrites.lua) can tell which of those events arrive inside a call of ours. what: the call's name for the probe. fn's
+-- error is caught (nothing back), as Pins.lua's Call. ns.c3Inside: the call under way (nil: none); ns.OnC3: the probe's.
+function ns.C3(what, fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local was = ns.c3Inside
+    ns.c3Inside = what
+    local ok, a, b = pcall(fn, ...)
+    ns.c3Inside = was
+    if ns.OnC3 then ns.OnC3(what) end
+    if ok then return a, b end
+end
+
+-- ((1.9.0-beta20; Pins.lua's since 1.4.0-beta10, shared now - Labels.lua and Dungeon.lua draw the game's icons on WoW
+-- Forever too) the icon of an atlas, at most `side` px on its long side (its own shape): { atlas, w, h }, as Labels.lua's
+-- it.pic; nil when the client has no such atlas (C_Texture.GetAtlasInfo answers none)
+function ns.AtlasPic(atlas, side)
+    if type(atlas) ~= "string" or atlas == "" or (issecretvalue and issecretvalue(atlas)) then return nil end
+    local w, h = side, side
+    if C_Texture and C_Texture.GetAtlasInfo then
+        local ok, info = pcall(C_Texture.GetAtlasInfo, atlas)
+        if not ok or type(info) ~= "table" then return nil end
+        local iw, ih = info.width, info.height
+        if type(iw) == "number" and type(ih) == "number" and not (issecretvalue and (issecretvalue(iw) or issecretvalue(ih)))
+            and iw > 0 and ih > 0 then
+            local k = side / math.max(iw, ih)
+            w, h = iw * k, ih * k
+        end
+    end
+    return { atlas = atlas, w = w, h = h }
 end

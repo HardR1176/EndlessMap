@@ -54,7 +54,7 @@ if ns.inert then return end -- (1.3.1: another copy of the add-on runs - OneCopy
 local S = {}
 ns.Share = S
 S.URL = "https://www.curseforge.com/wow/addons/endless-map" -- (CurseForge project 1725335)
-S.BUGS = "https://github.com/rhadlock/EndlessMap/issues/new?template=bug_report.yml" -- (1.6.1-beta3: the bug form)
+S.BUGS = "https://github.com/HardR1176/EndlessMap/issues/new?template=bug_report.yml" -- (1.6.1-beta3: the bug form; (1.9.0) the account renamed from rhadlock, 2026-11-29)
 local ERR_KEEP = 5      -- (the errors a report lists: the last ones, each once with its count)
 local STACK_LINES = 6   -- (and a few lines of where each happened)
 local ADDONS_MAX = 40   -- (the add-ons it names; the rest counted)

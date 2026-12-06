@@ -27,8 +27,8 @@ WoW Forever, whose graph's tables are empty, the transports' stops and the porta
     map's own then), another marker under the cursor or the map moving; a click on the marker again closes it.
   * A DOOR THAT IS A WAY (row.door: WoW Forever's Deeprun Tram): the door's own item, not a second marker on the same spot. It keeps its icon,
     its tooltip and its click (Dungeon.lua: the tram's map); the hover adds the arc, no list (it.noList).
-  * A WAY OFF THE MAP (way.om: Zephras Isle, on no place of the Azeroth map): its arc rises off the view's top, its end's name at the edge; the click
-    hands over to Blizzard's own map of it, where the add-on stands aside as for any such map.
+  * ZEPHRAS ISLE: (1.9.0-beta16) on the world map where the author placed it (Data.lua PLACED_MAPS), its skycutters' ways as any other - its two
+    docks markers too. (Before, a way off the map: its arc rose off the view's top, the click handed over to Blizzard's own map of it.)
   * Only an open list takes the mouse, for its own clicks; a marker's click is the map's own (Core.lua OurClick asks PT:OnCanvasClick), the hover reads the cursor's place.
 Nothing here writes a Blizzard frame but that map's number. /emap portals (/unroll portals): the markers off.
 ]]
@@ -59,7 +59,6 @@ local ERA = ns.FLAVOR == "era"     -- (way.nw: a route Classic Era does not have
 local ICON, ICON_BIG = 18, 22
 local DOOR_HALF = 7         -- (a door's marker: with HIT_PAD, Labels.lua's ICON_HIT)
 local HIT_PAD = 3
-local OFF_LEAN, OFF_ABOVE = 0.3, 50 -- (a way off the map: its arc's end, so much of the view's height aside, so many px above the view)
 local END_TEXT_ROOM = 24    -- (px from the view's top an end's name needs above its point)
 local LAYER_LEVEL = 9450    -- (over every pin - they end at 9000 - and the moving names, under the party bubbles: PartyBubbles.lua's 9600)
 local ROW_H, ROW_W, ROW_PAD = 18, 190, 4
@@ -96,13 +95,13 @@ local function Above(id, kind)
         id, guard = TREE[id].p, guard + 1
     end
 end
--- A hub's reach, its farthest way's: 2 to another world, 1 to another continent (a way off the map too), 0 within its continent
+-- A hub's reach, its farthest way's: 2 to another world, 1 to another continent, 0 within its continent
 local function Reach(z, ways)
     local world, cont = Above(z, "globe"), Above(z, "cont")
     local reach = 0
     for _, w in ipairs(ways) do
-        if not w.om and Above(w.tz, "globe") ~= world then return 2 end
-        if w.om or Above(w.tz, "cont") ~= cont then reach = 1 end
+        if Above(w.tz, "globe") ~= world then return 2 end
+        if Above(w.tz, "cont") ~= cont then reach = 1 end
     end
     return reach
 end
@@ -118,7 +117,7 @@ local function Build()
         if e or row.door then
             local ways = {}
             for _, w in ipairs(row.l) do
-                if (ns.maps[w.tz] or w.om) and (w.f == 0 or not faction or w.f == faction) and not (ERA and w.nw) then ways[#ways + 1] = w end
+                if ns.maps[w.tz] and (w.f == 0 or not faction or w.f == faction) and not (ERA and w.nw) then ways[#ways + 1] = w end
             end
             if #ways > 0 and row.door then
                 -- (a door that is a way: its own item - it keeps its zoom, icon, tooltip and click)
@@ -175,12 +174,14 @@ local function Layer()
     if not c then return nil end
     layer = CreateFrame("Frame", nil, WorldMapFrame)
     Keep(layer, LAYER_LEVEL)
+    if ns.NoWrites then ns.NoWrites.Lift(layer) end -- ((1.9.0-beta1) the no-writes view: the strata above the map's)
     layer:SetAllPoints(c)
     if layer.SetClipsChildren then layer:SetClipsChildren(true) end
     layer:EnableMouse(false)
     layer:Hide()
     listHit = CreateFrame("Frame", nil, layer)
     Keep(listHit, LAYER_LEVEL + 1)
+    if ns.NoWrites then ns.NoWrites.Lift(listHit) end
     listHit:EnableMouse(true)
     listHit:Hide()
     listHit:SetScript("OnMouseUp", function(self, button)
@@ -258,11 +259,8 @@ local function WayEnd(w)
     return d.x0 + w.tx * (d.x1 - d.x0), d.y0 + w.ty * (d.y1 - d.y0), d
 end
 
--- The end of way w from a marker at px (x0, y0) of the view, px, and its name (a way off the map: up, off the view's top, toward its middle)
-local function EndOnView(w, x0, W, H)
-    if w.om then
-        return x0 + (x0 < W / 2 and OFF_LEAN or -OFF_LEAN) * H, -OFF_ABOVE, w.to
-    end
+-- The end of way w on the view, px, and its name
+local function EndOnView(w)
     local ex, ey, d = WayEnd(w)
     if not ex then return nil end
     local x1, y1 = ToScreen(ex, ey)
@@ -418,13 +416,13 @@ local function Draw(it, on)
     local one = #it.ways == 1 and it.ways[1] or on
     for _, way in ipairs(it.ways) do
         if way ~= one then
-            local x1, y1 = EndOnView(way, x0, W, H)
+            local x1, y1 = EndOnView(way)
             if x1 then DrawArc(x0, y0, x1, y1, W, H, false, now) end
         end
     end
     endText:Hide()
     if one then
-        local x1, y1, name = EndOnView(one, x0, W, H)
+        local x1, y1, name = EndOnView(one)
         if x1 then
             DrawArc(x0, y0, x1, y1, W, H, true, now)
             -- (its end's name where the arc leaves the view; at its end in the view)
@@ -486,13 +484,6 @@ end
 local function FlyTo(way)
     local core = ns.Core
     if not (core and core.FlyToView and core.Cam) then return false end
-    -- ((1.5.0) off the map: Blizzard's own map of it - as a door's click on retail (RetailDoors.lua): never in combat, never a map whose quests Blizzard has not
-    -- cached itself (Core.lua QuestSafe: a switch of ours would taint them)
-    if way.om then
-        if InCombatLockdown() or (core.QuestSafe and not core.QuestSafe(way.om)) then return false end
-        core.SwitchMap(way.om) -- ((1.6.4) through Core: a write into Blizzard's map, noted as ours - Core.lua standby)
-        return true
-    end
     local _, v = core.Cam()
     local ex, ey, d = WayEnd(way)
     if not (v and ex and d) then return false end
@@ -531,7 +522,8 @@ local function Hover()
     local it, way
     local open = core and core.Settled and core.Settled() and ns.db and ns.db.portals ~= false and WorldMapFrame and WorldMapFrame:IsShown()
         and WorldMapFrame.ScrollContainer and not (ns.Dungeon and ns.Dungeon:IsActive())
-    if open and WorldMapFrame.ScrollContainer:IsMouseOver() then
+    -- ((1.9.0-beta1) the no-writes view: only while the mouse is on the view, not on a frame above it - Pins.lua's Under)
+    if open and WorldMapFrame.ScrollContainer:IsMouseOver() and not (ns.LeaveMap and ns.LeaveMap() and not core.MouseOnView()) then
         it, way = PT:HitTest(core.CursorPos())
     end
     -- ((1.8.0) a list kept open - see PT:OnCanvasClick: it stays while the map rests and nothing else is under the cursor; another

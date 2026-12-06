@@ -1,6 +1,6 @@
 # Endless Map
 
-Version 1.8.2 - for **WoW Forever** (client 1.60.1, interface 16001). It also loads on **Classic Era**
+Version 1.9.0 - for **WoW Forever** (client 1.60.1, interface 16001). It also loads on **Classic Era**
 (1.15.8 / 1.15.9, interfaces 11508 / 11509); everything marked *Forever* below is switched off there.
 
 **Retail** (12.1.5, interface 120105) has its own download: the folder `EndlessMap`, the commands
@@ -15,12 +15,12 @@ dungeon entrance, drag across zone borders, and see the important places along t
 ## What it does
 
 **World map**
-- One smooth zoom from the world view down to about 4x past a zone's own map. Dragging pans across zone
-  and continent borders; a flick glides on. Clicking a zone flies there.
+- One smooth zoom from the world view down to world zoom 226x by default - the same depth everywhere
+  (`/unroll depth`). Dragging pans across zone and continent borders; a flick glides on. Clicking a zone flies there.
 - Zone art fills in seamlessly while you move (zone cells and land shapes, explored areas as the game
   draws them). Below one zoom level the map is Blizzard's own drawing of every zone, city banners
   included; above it (world zoom 14.05x, `/unroll cityzoom`) every capital shows its own map, on top of
-  everything, wherever you look. Deep zoom stays inside maps that have the detail for it.
+  everything, wherever you look.
 - Map icons (quests, Questie, flight masters...) move with the map. At rest everything the addon draws on the map
   sits *inside* Blizzard's map canvas, below every pin, so every icon stays clickable (only its round buttons and the
   party bubbles lie above it).
@@ -44,10 +44,9 @@ dungeon entrance, drag across zone borders, and see the important places along t
   and explored sub-zone names stay on the map; Ironforge's and Undercity's city maps still show (they are underground).
   (1.8.0) Blend the two: rest the cursor on the imagery button and a slider comes up above it - the imagery at its top,
   the drawn map at its foot; drag it or turn the mouse wheel over it. A click on the button still switches at once.
-- Every cave and mine of the old world (about 290) shows its tunnels from world zoom 30 - or as deep as the map goes
-  over it, where that is less; Gnomeregan's tunnels, Maraudon, the Scarlet Monastery and the Timbermaw Hold tunnels
-  with the city maps.
-- Place names: continents, zones, cities, dungeons (level range), raids, flight masters - each in its
+- Every cave and mine of the old world (about 290) shows its tunnels from world zoom 30; Gnomeregan's tunnels,
+  Maraudon, the Scarlet Monastery and the Timbermaw Hold tunnels with the city maps.
+- Place names: continents, zones, cities, towns, dungeons (level range), raids, flight masters - each in its
   own zoom range, never overlapping.
 - *Forever:* Blackrock Mountain is drawn as a detail level of Burning Steppes, with an icon for each
   instance inside. Dalaran - the open-world city in Alterac Mountains - is drawn from the client's own
@@ -78,23 +77,24 @@ dungeon entrance, drag across zone borders, and see the important places along t
 - **Entrance**: the swirl marker shows where you arrive (Blizzard's minimap dungeon / raid swirl).
   Clicking it goes to the entrance map where there is one.
 - The Deeprun Tram (3 stations), the Forever instances (Ruins of Lordaeron, Excavation Site: Wetlands,
-  City of Dalaran, Half-Pint Tavern, The Hall of Thanes) with maps built from their minimap art.
+  City of Dalaran, The Hall of Thanes) with maps built from their minimap art.
 - Inside an instance: the room the game names (its sub-zone text) is lit and labelled, and the bar
   names it.
 
 **Doors on the world map** (*Forever*)
 - Door icons for Forever's own instances: The Hall of Thanes (Ironforge), Ruins of Lordaeron (Tirisfal),
   Excavation Site: Wetlands (Wetlands). City of Dalaran's dungeon door (the portal at the end of the
-  sewer pipe) has an icon too; its tooltip says the door is not confirmed yet.
-- **Placeholders** for the instances Forever lists that are not in the game files yet: The Drowned City,
-  Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold, Shaper's Terrace, Manor Mistmantle, and the raids
-  Hyjal Summit and Barrow Deeps. They are hollow grey icons with grey names, never a click target, and
+  sewer pipe) has an icon too; its tooltip says the door is not confirmed yet. So do The Drowned City,
+  Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold and The Shaper's Terrace (1.9.0: unlocked in the
+  game files on 1.60.1.71139), each with its own map.
+- **Placeholders** for the instances Forever lists that are not in the game files yet: Manor Mistmantle,
+  and the raids Hyjal Summit and Barrow Deeps. They are hollow grey icons with grey names, never a click target, and
   never push another label off the map. The tooltip gives the level range, dungeon or raid, "Not in
   the game files yet" and "Location approximate".
 - **Learned doors**: when you walk into a dungeon or raid, the addon notes where you were just before
   the loading screen (and where you come out). A door is confirmed by two samples within 25 yd, or by
   one within 150 yd of a known candidate spot. A learned door turns a placeholder or an unconfirmed
-  icon into a normal one, or adds an icon for an instance that has none (e.g. Half-Pint Tavern). It
+  icon into a normal one, or adds an icon for an instance that has none. It
   never moves a door that is already certain. Summons, logins / reloads, dying or being a ghost, the
   dungeon finder's teleports and stale positions are ignored. Learned doors are saved for your whole
   account.
@@ -130,7 +130,7 @@ on the map", to bring hidden buttons back), and every one of them has a slash co
 | Zoom > Zoom depth | *Forever:* how far in the wheel goes, the same everywhere: world zoom 113x, 226x (default - as deep as Ironforge's own map allowed before), 339x, 565x; *retail:* how far past a zone's own map: 2x, 4x (default), 6x, 10x |
 | Zoom > Flight speed | 0.5x, 1x (default), 2x, 4x |
 | Zoom > City maps appear | from world zoom 10x, 14.05x (default) or 20x, or by each city's own zone |
-| Zoom > Caves appear | from world zoom 20x, 30x (default) or 40x - where the wheel stops short of that, at its deepest zoom -, or never |
+| Zoom > Caves appear | from world zoom 20x, 30x (default) or 40x, or never |
 | Zoom > M opens the map on me | at world zoom 10x, 14x (default) or 20x on your character, or off (the game's view) |
 | Slash commands | prints every command to the chat |
 | Reset to defaults | every setting back to its default (learned doors are kept) |
@@ -151,9 +151,10 @@ works) or with the short form `/unroll`, as written below; `/emap` (1.4.0) and t
 | `/unroll step <1.05-2>` | zoom per wheel notch (default 1.3) |
 | `/unroll portals` | the markers of the boats, zeppelins, skycutters, portals and the tram on / off (default on) |
 | `/unroll speed <0.25-4>` | speed of the map's flights - a click on a zone, a party bubble, following someone through a portal (default 1) |
-| `/unroll labels` / `rest` / `flight` | place names and dungeon icons together on / off; the addon's names and icons while the map is still; flight-master names |
+| `/unroll labels` / `rest` / `flight` / `towns` | place names and dungeon icons together on / off; the addon's names and icons while the map is still; flight-master names; towns and villages |
 | `/unroll names` | place names on / off |
 | `/unroll icons` | dungeon and raid icons on the world map on / off |
+| `/unroll leavemap` | *Forever:* leave the game's world map alone: Endless Map's view over it, never changing it - your arrow, the map pin and the quest icons drawn by Endless Map; off = the game's map follows the view when it stops, as before (default on; what the old way changed stays until a /reload) |
 | `/unroll button` | the buttons on the map (settings, caves, *Forever:* imagery) on / off |
 | `/unroll mosaic` | unexplored zone land in map style (mosaic) on / off |
 | `/unroll cells` | seamless zone cells (off: land shapes only) |
@@ -173,8 +174,9 @@ works) or with the short form `/unroll`, as written below; `/emap` (1.4.0) and t
 | `/unroll bubbles` | the party bubbles in the map's top left corner: on / off (default on) |
 | `/unroll fade` | the game's fade of the map while you move: on / off (the game's own setting, on by default) |
 | `/unroll imagery` | *Forever:* the minimap imagery - the map drawn from the game's minimap pictures: on / off (default off) |
+| `/unroll unexplored <N>` | *Forever:* the fog of war over unexplored land, 0 - 100 percent (default 100): at 100 the drawn map's unexplored areas as before and the minimap imagery's under a solid dark grey (around 40 its grey fog of before); at 0 the drawn map shows them drawn in full, as if explored, and the imagery is in full colour - the spyglass button's slider sets it too (1.9.0) |
 | `/unroll blend <N>` | *Forever:* how much of the minimap imagery shows over the drawn map, 5 - 100 percent (default 100: the imagery alone) - the imagery button's slider sets it too |
-| `/unroll cavezoom <N>`, `default`, `off` | the world zoom from which caves show their tunnels: 10 to 60, default 30 (where the map stops short of it, at its deepest zoom over the cave); off = never |
+| `/unroll cavezoom <N>`, `default`, `off` | the world zoom from which caves show their tunnels: 10 to 60, default 30 (at most the zoom depth's limit: depth 1 stops the wheel at 56.5x); off = never |
 | `/unroll questzoom <N>`, `default`, `off` | *Forever:* the world zoom from which every zone's quest icons show: 3 to 25, default 10 (a zone's on its own map at the latest); off = the game's own, each zone's on its own map only |
 | `/unroll link` | the download link in your own chat window (only you see it) |
 | `/unroll news` | what's new in this version - the window that opens by itself the first time the map opens after an update - with the download link to copy and share |
@@ -182,6 +184,7 @@ works) or with the short form `/unroll`, as written below; `/emap` (1.4.0) and t
 | `/unroll updates` | the line in chat when a player in your guild or group has a newer Endless Map - at once, then at each login and reload until you update: on / off (default on); hidden add-on messages tell their copies your version |
 | `/unroll version` | this copy's version, the newest heard from your guild and group, the copies heard this session |
 | `/unroll taint` | checks that the objective tracker's quest data is clean (for bug reports) |
+| `/unroll areas` | *Forever, a test:* what the quest areas did this session - how often they were drawn while the map zoomed, and whether each time after their frame was laid out |
 | `/unroll debug` | how the map layers are stacked (for bug reports) |
 | `/unroll reset` | settings back to their defaults (learned doors are kept) |
 
@@ -239,16 +242,18 @@ Sources, with thanks:
 
 ## After a client patch: checking and refreshing the data
 
-The data was read from client builds 1.60.1.70009 to 70235 (each data file's header names its build) and checked in
-game on 1.60.1.70245; the minimap imagery's pictures and sea masks were rebuilt from the minimap tiles of 1.60.1.70450
-(1.3.1). After a patch:
+The data was read from client builds 1.60.1.70009 to 70790 (each data file's header names its build; the ways from
+70707's travel tables, the boss order and City of Dalaran's room names from the launch client 70790) and checked in
+game on 1.60.1.71037 (1.8.2); the minimap imagery's pictures and sea masks were rebuilt from the minimap tiles of
+1.60.1.70450 (1.3.1; the 128 px level of 1.8.2 from the same tiles). After a patch:
 1. **Check that it loads**: open the map, `/unroll debug`. A Lua error names the file.
 2. **New instances** (a placeholder whose map is now in the game): their `Map.db2` rows were encrypted
-   in 70124. When a patch unlocks them, the instance can get a map page (built from its minimap art
-   like the other Forever instances in `DungeonMapsMM.lua`), boss rows (`DungeonBossData.lua`) and a
-   door row in `ns.FOREVER_DOORS`; its placeholder then disappears by itself (a hint whose instance has
-   a door row is no placeholder). Until then, walking in once near the placeholder is enough for the
-   addon to learn the door.
+   in 70124. The game unlocks them by sending their key (1.60.1.71139: The Drowned City, Krol'dok
+   Stronghold, Alcaz Prison, Blackmaw Hold, The Shaper's Terrace). Such an instance gets a map page
+   (built from its minimap art like the other Forever instances in `DungeonMapsMM.lua`, by
+   `tools/dungeonmapsmm/build_unlocked.py`), boss rows (`DungeonBossData.lua`) and a door row in
+   `ns.FOREVER_DOORS`; its placeholder then disappears by itself (a hint whose instance has a door row is
+   no placeholder). Walking in once near the door is enough for the addon to learn where it really is.
 3. **A door moved**: the door rows are data only - one row, one icon (`c` continent, `x`/`y` world
    position as `UnitPosition` gives it, `zone` uiMap, `d` instance ID, `floor`, `note`, `conf`). Stand at
    the door and read the position with
@@ -267,11 +272,10 @@ against Blizzard's map code) are kept outside the addon folder.
 ## Tests before this release
 
 This release was built and checked in the offline harness of the earlier versions, which runs the addon's real
-files against Blizzard's own map canvas code (Lua 5.1 limits enforced; the 96 test runs of 1.3.0 - party bubbles, the flights and
-the minimap imagery among them - plus suites for the settings, caves and imagery buttons, the menu and the Settings page; image dumps).
-1.3.1 brings the new name and one fix: two copies of the add-on enabled at once (for example the CurseForge copy and a
-test copy) no longer fight over the map - only one runs. The same test results as 1.3.0, plus checks of the new name
-and of `/endlessmap`, and 7 new test runs of two copies at once and of a brand-new character.
+files against Blizzard's own map canvas code (Lua 5.1 limits enforced): 129 test runs of WoW Forever and Classic Era,
+3,658 of their 3,745 checks passing (the rest are known and documented), among them the new ones of 1.8.2 - the zoom
+depth, the coordinates, the map pin's share, the newer version heard -, plus the menu, the Settings page and the
+commands (225 checks, all passing). 1.8.2 was run in game on WoW Forever 1.60.1.71037 before its upload.
 Things only the game can confirm
 (please report): the boss-marker art and the kill events in Forever, the placeholder spots, the City of
 Dalaran door (stand at the portal at the end of the sewer pipe: `/run print(UnitPosition("player"))`

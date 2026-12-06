@@ -20,6 +20,8 @@ local hooked, loggedIn = false, false
 local function Deep()
     local db, core = ns.db, ns.Core
     if not (db and db.enabled ~= false and core and core.Cam and core.State) or core.State() == "off" then return false end
+    -- ((1.9.0-beta1) the no-writes view: the game's canvas lies hidden under ours - its highlight is left as it is)
+    if ns.LeaveMap and ns.LeaveMap() then return false end
     local e = ns.maps and WorldMapFrame and ns.maps[WorldMapFrame:GetMapID()]
     if not (e and e.mapType and e.mapType <= (ns.MAPTYPE_CONTINENT or 2)) then return false end
     local cam, v = core.Cam()

@@ -337,7 +337,11 @@ local function Redraw()
     local C = ns.Core
     if not (C and WorldMapFrame and WorldMapFrame:IsShown()) then return end
     if ns.Dungeon and ns.Dungeon.IsActive and ns.Dungeon:IsActive() then return end
-    if C.State() == "rest" then C.ResyncFromReal() end
+    if C.State() == "rest" then
+        C.ResyncFromReal()
+    elseif C.AtRest and C.AtRest() then
+        C.Redraw() -- ((1.9.0-beta1) the no-writes view at rest: drawn again - no game's view to adopt)
+    end
 end
 
 -- A slot's icon as its state says: where (learned or its own point), how it looks, whether a click opens anything.

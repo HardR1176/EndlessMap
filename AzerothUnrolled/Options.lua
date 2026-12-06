@@ -39,8 +39,9 @@ O.Cmd = Cmd
 -- (1.4.0) The settings of what only WoW Forever (and Classic Era) has - its dungeon maps, doors, markers, city and cave
 -- switches, zone mosaic and flight master labels: on retail (RetailRender.lua draws Blizzard's own pictures) they are
 -- left out of the menus (avail) and their slash commands say "WoW Forever only" (forever).
-local FOREVER_ONLY = { doorHints = true, dungeons = true, bosses = true, cityZoom = true, mosaic = true, engineMarkers = true,
-    questZoom = true } -- (1.6.0: retail's quests come with their maps' pictures - Pins.lua)
+local FOREVER_ONLY = { towns = true, doorHints = true, dungeons = true, bosses = true, cityZoom = true, mosaic = true, unexplored = true, engineMarkers = true,
+    questZoom = true, -- (1.6.0: retail's quests come with their maps' pictures - Pins.lua)
+    leaveMap = true } -- (1.9.0-beta1: the no-writes view, WoW Forever and Classic Era - retail keeps the hand-over)
 local function NotRetail() return ns.FLAVOR ~= "retail" end
 -- (1.4.0-beta3, feature complete on retail - docs/retail-engine.md 14) the settings retail has once its file is there: the
 -- door icons and names (RetailDoors.lua), the flight masters' names (the same), the caves (RetailCaves.lua), the zone
@@ -80,6 +81,20 @@ Add({ key = "enabled", kind = "bool", label = "Smooth zoom", said = "smooth zoom
         if on and not was and ns.Dungeon then ns.Dungeon:AutoOpen() end
         if ns.Bubbles then ns.Bubbles:Apply() end -- (1.3.0: the party bubbles go with it - no following without it)
     end })
+-- (1.9.0-beta1, docs/no-writes-view.md) The no-writes view: Endless Map's view over the game's world map, which it never
+-- changes - no map switch, no zoom, no handler of its own in the map - so none of the map's own refreshes runs under the
+-- add-on's taint, and none of its icons' calls is refused in a fight with the add-on named (the players' reports on 1.8.0 -
+-- 1.8.2). Off: the old way, the game's map following the view at rest (the hand-over). What the old way wrote stays the
+-- session's (the client's taint): a /reload clears it. Turned on, the old way's last act is giving the wheel back
+-- (Core.lua ModeChanging, before the setting changes); then Core.lua ModeChanged moves the view over (both ways).
+Add({ key = "leaveMap", kind = "bool", cmd = "leavemap", label = "Leave the game's map alone",
+    tip = "Endless Map draws its view over the game's world map and never changes that map - no map switch, no zoom, no click handler of its own in it - so the map's icons never run under Endless Map and a fight brings no error blamed on it. Your arrow, the map pin and the quest icons are drawn by Endless Map. Off: the game's map follows Endless Map's view when it stops, as before. What the old way changed this session stays until a /reload.",
+    said = "leaving the game's map alone ",
+    set = function(db, key, on)
+        if on and not db[key] and ns.Core and ns.Core.ModeChanging then ns.Core.ModeChanging() end
+        db[key] = on
+    end,
+    apply = function() if ns.Core and ns.Core.ModeChanged then ns.Core.ModeChanged() end end })
 Add({ key = "placeNames", kind = "bool", cmd = "names", label = "Place names", said = "place names ",
     tip = "The names of continents, zones, cities and flight masters on the map.",
     get = PartGet, set = PartSet, apply = Redraw })
@@ -225,6 +240,28 @@ Add({ key = "imageryBlend", kind = "num", cmd = "blend", lo = 5, hi = 100, unit 
         if ns.MapMenu and ns.MapMenu.UpdateLayer then ns.MapMenu:UpdateLayer() end
     end })
 
+-- ((1.9.0-beta14) the fog of war's opacity over unexplored land, in percent: 100 the drawn map's unexplored areas as
+-- before and the minimap imagery's under a flat dark grey, 40 the imagery's fog of 1.8, 0 none - the drawn map shows the
+-- unexplored areas' own art as if explored, the imagery is in full colour. The author: "a way for the player to varry the
+-- level of the transparency on not explored areas ... to 100% opaque to 0 ... 1 slider for both non explored overlays";
+-- on the first take (the zone art faded): "it isnt 100% at 100%", then at 0 "Reveal the real map", at 100 "Solid dark
+-- grey fog". The unexplored button's slider sets it (MapMenu.lua); Render.lua (BuildPieces), Gilneas.lua (ShowSet) and
+-- MinimapLayer.lua (Alphas) read it through ns.UnexploredShare.)
+Add({ key = "unexplored", kind = "num", cmd = "unexplored", lo = 0, hi = 100, unit = "%",
+    said = function(v) return ("fog of war over unexplored land at %d%%"):format(math.floor(v + 0.5)) end,
+    apply = function()
+        Redraw()
+        if ns.MapMenu and ns.MapMenu.UpdateUnexplored then ns.MapMenu:UpdateUnexplored() end
+    end })
+-- 0 .. 1: the fog's opacity (the setting above; 1 where it is not - retail, an older saved file)
+function ns.UnexploredShare()
+    local v = ns.db and tonumber(ns.db.unexplored)
+    if not v then return 1 end
+    if v <= 0 then return 0 end
+    if v >= 100 then return 1 end
+    return v / 100
+end
+
 -- Slash only (not in the menus).
 Add({ key = "labels", kind = "bool", cmd = "labels", said = "place labels ",
     apply = function(on)
@@ -235,6 +272,7 @@ Add({ key = "labels", kind = "bool", cmd = "labels", said = "place labels ",
     end })
 Add({ key = "labelsAtRest", kind = "bool", cmd = "rest", said = "labels while the map is still ", apply = Redraw })
 Add({ key = "flightPaths", kind = "bool", cmd = "flight", said = "flight master labels ", apply = Redraw })
+Add({ key = "towns", kind = "bool", cmd = "towns", said = "towns and villages ", apply = Redraw }) -- (1.9.0-beta21, TownData.lua)
 Add({ key = "portals", kind = "bool", cmd = "portals", said = "portal markers ", apply = Redraw }) -- (1.5.0: on WoW Forever too)
 Add({ key = "mosaic", kind = "bool", cmd = "mosaic", said = "zone map mosaic ", apply = Redraw })
 Add({ key = "cells", kind = "bool", cmd = "cells", said = "seamless zone cells ", apply = Redraw })
@@ -266,7 +304,8 @@ Add({ key = "mapFade", kind = "bool", cmd = "fade", label = "Map fades while you
     tip = "The map turns see-through while you move, as the game does. Off: it stays solid. The game's own setting (mapFade), kept for your account.",
     said = "the map fading while you move ",
     get = function() return GetCVarBool ~= nil and GetCVarBool("mapFade") == true end,
-    set = function(_, _, on) if FadeCVar() and SetCVar then SetCVar("mapFade", on and "1" or "0") end end })
+    -- ((1.9.0-beta1) through Util.lua's C3: the game's CVAR_UPDATE comes of it - the probe P1, NoWrites.lua)
+    set = function(_, _, on) if FadeCVar() and SetCVar then ns.C3("SetCVar mapFade", SetCVar, "mapFade", on and "1" or "0") end end })
 
 Add({ key = "mapButton", kind = "bool", cmd = "button", label = "Buttons on the map",
     tip = "The round settings, caves and imagery buttons in the map's lower right corner.", -- (1.3.0: + imagery)
@@ -282,7 +321,11 @@ local OWN_DEFAULTS = { placeNames = true, dungeonIcons = true, mapButton = true,
     newsAfterUpdate = true, -- (1.6.1)
     updateNotice = true, -- (1.8.2)
     mapWindow = true, -- (1.7.0)
-    imageryBlend = 100 } -- (1.8.0)
+    imageryBlend = 100, -- (1.8.0)
+    unexplored = 100 } -- (1.9.0-beta14)
+-- ((1.9.0-beta1) the no-writes view: on by default (the betas run it; no saved file held the key before); WoW Forever and
+-- Classic Era - none in retail's saved table)
+if NotRetail() then OWN_DEFAULTS.leaveMap = true end
 if ns.DEFAULTS then
     for k, v in pairs(OWN_DEFAULTS) do
         if ns.DEFAULTS[k] == nil then ns.DEFAULTS[k] = v end
@@ -340,13 +383,18 @@ end
 function O:Reset(quiet)
     local db, defaults = ns.db, ns.DEFAULTS
     if not (db and defaults) then return false end
-    for k, val in pairs(defaults) do db[k] = val end
+    for k, val in pairs(defaults) do
+        if k ~= "leaveMap" then db[k] = val end
+    end
     if ns.Dungeon and ns.Dungeon.ToggleBosses then ns.Dungeon:ToggleBosses(db.bosses) end -- (review: markers follow)
     if ns.ZoomReadout then ns.ZoomReadout:Apply() end
     Redraw()
     if ns.MapMenu then ns.MapMenu:Apply() end
     if ns.Bubbles then ns.Bubbles:Apply() end -- (1.3.0)
     if ns.MapWindow then ns.MapWindow:Reset(true) end -- (1.7.0: the game's place and size)
+    -- ((1.9.0-beta1) the no-writes view through its own set and apply - the way over, both ways (Core.lua ModeChanging,
+    -- ModeChanged): a value written alone would leave the old way's wheel with the game's map and the view where it was)
+    if defaults.leaveMap ~= nil and db.leaveMap ~= defaults.leaveMap then self:Set("leaveMap", defaults.leaveMap, true) end
     if not quiet then Say("settings reset") end
     return true
 end
@@ -397,6 +445,8 @@ function O:Help()
         return
     end
     Say(c .. " names | icons   toggle place names / dungeon and raid icons on the map")
+    -- ((1.9.0-beta1) the no-writes view)
+    Say(c .. " leavemap        toggle leaving the game's map alone (Endless Map's view over it, never changing it; off: the game's map follows the view)")
     Say(c .. " portals         toggle the markers of the boats, zeppelins, portals and trams (hover: where it goes; click a way: fly there)")
     Say(c .. " button          show or hide the buttons on the map (settings, caves, imagery)")
     if ns.MapWindow and ns.MapWindow:Supported() then

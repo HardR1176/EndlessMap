@@ -27,6 +27,8 @@ ns.Follow = F
 
 local PLAYER_HIT, MEMBER_HIT = 16, 10        -- hit radius (container px) of the arrow and of a dot
 local CONT_UIMAP = { [0] = 1415, [1] = 1414 } -- UnitPosition's instance -> its continent's map
+-- ((1.9.0-beta16) and a placed map's instance -> that map: Zephras Isle, Data.lua PLACED_MAPS)
+for id, pl in pairs(ns.PLACED_MAPS or {}) do CONT_UIMAP[pl.inst] = id end
 local LOST_AFTER = 3                          -- seconds without a position before following stops
 local OPEN_ZOOM_MIN, OPEN_ZOOM_MAX = 1, 25    -- /unroll openzoom (25: from about 25.7x the view can lie inside a city)
 local LABEL_LEVEL = 9500                      -- above the pins and the moving layers, as the zoom readout
@@ -126,6 +128,8 @@ local function ShowLabel(show)
     if not label then
         label = CreateFrame("Frame", nil, c)
         if ns.SetLevelFixed then ns.SetLevelFixed(label, LABEL_LEVEL) else label:SetFrameLevel(LABEL_LEVEL) end
+        -- ((1.9.0-beta1) the no-writes view: over other add-ons' icons - NoWrites.lua THE STRATA; the old way: as it was)
+        if ns.NoWrites then ns.NoWrites.Lift(label, nil, true) end
         label:SetPoint("TOP", c, "TOP", 0, -8)
         label:SetSize(160, 22)
         label:EnableMouse(false)
@@ -147,6 +151,11 @@ end
 local function Ping()
     if ns.PingPlayer then
         ns.PingPlayer()
+        return
+    end
+    -- ((1.9.0-beta1) the no-writes view: the arrow is ForeverGroup.lua's - its ping; Blizzard's pin is never touched)
+    if ns.LeaveMap and ns.LeaveMap() then
+        if ns.Group then ns.Group:Ping() end
         return
     end
     if not (WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate) then return end

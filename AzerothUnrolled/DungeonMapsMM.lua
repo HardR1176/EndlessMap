@@ -298,6 +298,91 @@ ns.DUNGEON_MAPS_MM = {
         } },
     },
   },
+  -- The Drowned City (Forever, Map.db2 2970; encrypted until 71139 - the server's key d2c028cb7ac14d0b): the instance's own ADT minimap tiles (build_unlocked.py)
+  [2970] = { a = 16550, en = "The Drowned City",
+    f = {
+      { n = "The Drowned City", r = { -13780.8, 2118.3, -12877.5, 3473.3 }, k = "terrain", q = {
+          { 7557517, 0, 0, 0.201722, 0.504613, 0.4875, 0.145312, 0.4875, 1, 1, 0.145312, 1, 1, 0 },
+          { 7557519, 0.201722, 0, 0.595326, 0.504613, 0, 0.145312, 0, 1, 1, 0.145312, 1, 1, 0 },
+          { 7557521, 0.595326, 0, 0.98893, 0.504613, 0, 0.145312, 0, 1, 1, 0.145312, 1, 1, 0 },
+          { 7557587, 0.98893, 0, 1, 0.504613, 0, 0.145312, 0, 1, 0.028125, 0.145312, 0.028125, 1, 0 },
+          { 7557523, 0, 0.504613, 0.201722, 1, 0.4875, 0, 0.4875, 0.839063, 1, 0, 1, 0.839063, 0 },
+          { 7557525, 0.201722, 0.504613, 0.595326, 1, 0, 0, 0, 0.839063, 1, 0, 1, 0.839063, 0 },
+          { 7557527, 0.595326, 0.504613, 0.98893, 1, 0, 0, 0, 0.839063, 1, 0, 1, 0.839063, 0 },
+          { 7557591, 0.98893, 0.504613, 1, 1, 0, 0, 0, 0.839063, 0.028125, 0, 0.028125, 0.839063, 0 },
+        } },
+    },
+    s = { ["Abyssal Dais"] = 1, ["Altar of the Serpent"] = 1, ["Ataal'Byzal"] = 1, ["Deep Archives"] = 1, ["Eternal Amphitheater"] = 1, ["Flooded Shrine"] = 1, ["Sunken Hollow"] = 1, ["The Drowned City"] = 1, ["The Unsinkable"] = 1 },
+  },
+  -- Blackmaw Hold (Forever, Map.db2 2974; encrypted until 71139 - the server's key d2c028cb7ac14d0b): the instance's own ADT minimap tiles (build_unlocked.py)
+  [2974] = { a = 16554, en = "Blackmaw Hold",
+    f = {
+      { n = "Blackmaw Hold", r = { 2818.3, 2184.5, 4273.3, 4367 }, k = "terrain", q = {
+          { 7011727, 0.045953, 0.004582, 0.290321, 0.371134, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011733, 0.290321, 0.004582, 0.534689, 0.371134, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011739, 0.534689, 0.004582, 0.779057, 0.371134, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011745, 0.779057, 0.004582, 1, 0.371134, 0, 0, 0, 1, 0.904141, 0, 0.904141, 1, 0 },
+          { 7011757, 0.045953, 0.371134, 0.290321, 0.737686, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011763, 0.290321, 0.371134, 0.534689, 0.737686, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011769, 0.534689, 0.371134, 0.779057, 0.737686, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7011775, 0.779057, 0.371134, 1, 0.737686, 0, 0, 0, 1, 0.904141, 0, 0.904141, 1, 0 },
+          { 7011787, 0.045953, 0.737686, 0.290321, 1, 0, 0, 0, 0.715625, 1, 0, 1, 0.715625, 0 },
+          { 7011793, 0.290321, 0.737686, 0.534689, 1, 0, 0, 0, 0.715625, 1, 0, 1, 0.715625, 0 },
+          { 7011799, 0.534689, 0.737686, 0.779057, 1, 0, 0, 0, 0.715625, 1, 0, 1, 0.715625, 0 },
+          { 7011805, 0.779057, 0.737686, 1, 1, 0, 0, 0, 0.715625, 0.904141, 0, 0.904141, 0.715625, 0 },
+        } },
+    },
+    s = { ["Blackmaw Grove"] = 1, ["Blackmaw Hold"] = 1, ["Blackmaw Stillwater"] = 1, ["Bonesnout's Thicket"] = 1, ["Defiled Peak"] = 1, ["Festering Grotto"] = 1 },
+  },
+  -- Alcaz Prison (Forever, Map.db2 2994; encrypted until 71139 - the server's key d2c028cb7ac14d0b): the instance's own ADT minimap tiles (build_unlocked.py)
+  [2994] = { a = 16620, en = "Alcaz Prison",
+    f = {
+      { n = "Alcaz Prison", r = { -8965, 2689, -8676.7, 3121.5 }, k = "terrain", q = {
+          { 7250238, 0, 0, 1, 1, 0.147227, 0.26875, 0.147227, 0.809375, 0.958164, 0.26875, 0.958164, 0.809375, 0 },
+        } },
+    },
+    s = { ["Alcaz Prison"] = 1 },
+  },
+  -- The Shaper's Terrace (Forever, Map.db2 3001; encrypted until 71139 - the server's key d2c028cb7ac14d0b): the instance's own ADT minimap tiles (build_unlocked.py)
+  [3001] = { a = 16667, keep = true, cp = 1, en = "The Shaper's Terrace",
+    f = {
+      { n = "The Shaper's Terrace", r = { -6965, -2695.4, -4793.3, 562.1 }, k = "terrain", q = {
+          { 7636501, 0.172551, 0.00307, 0.336275, 0.248657, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7525267, 0.172551, 0.248657, 0.336275, 0.494244, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352814, 0.336275, 0.248657, 0.5, 0.494244, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352816, 0.5, 0.248657, 0.663725, 0.494244, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352818, 0.663725, 0.248657, 0.827449, 0.494244, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7525269, 0.172551, 0.494244, 0.336275, 0.739831, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352820, 0.336275, 0.494244, 0.5, 0.739831, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352822, 0.5, 0.494244, 0.663725, 0.739831, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352824, 0.663725, 0.494244, 0.827449, 0.739831, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352826, 0.336275, 0.739831, 0.5, 0.985418, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352828, 0.5, 0.739831, 0.663725, 0.985418, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7352830, 0.663725, 0.739831, 0.827449, 0.985418, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+        } },
+    },
+    s = { ["Botanical Grounds"] = 1, ["Crystalline Highlands"] = 1, ["Excavation Site - Bael Modan"] = 1, ["Lost Tar Pits"] = 1, ["Pillar of Assimilation"] = 1, ["Ruby Spring"] = 1, ["Shaper's Plateau"] = 1, ["The Highlands Causeway"] = 1, ["The Shaper's Terrace"] = 1, ["The Verdant Plains"] = 1, ["Walk of Communion"] = 1, ["Watcher's Overlook"] = 1 },
+  },
+  -- Krol'dok Stronghold (Forever, Map.db2 3039; encrypted until 71139 - the server's key d2c028cb7ac14d0b): the instance's own ADT minimap tiles (build_unlocked.py)
+  [3039] = { a = 16842, keep = true, cp = 0, en = "Krol'dok Stronghold",
+    f = {
+      { n = "Krol'dok Stronghold", r = { -8040, -5520.4, -6368.3, -3012.9 }, k = "terrain", q = {
+          { 7540085, 0.07461, 0.018943, 0.287305, 0.337986, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540087, 0.287305, 0.018943, 0.5, 0.337986, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540089, 0.5, 0.018943, 0.712695, 0.337986, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540091, 0.712695, 0.018943, 0.92539, 0.337986, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540093, 0.07461, 0.337986, 0.287305, 0.657029, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540095, 0.287305, 0.337986, 0.5, 0.657029, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540097, 0.5, 0.337986, 0.712695, 0.657029, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540099, 0.712695, 0.337986, 0.92539, 0.657029, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540101, 0.07461, 0.657029, 0.287305, 0.976072, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540103, 0.287305, 0.657029, 0.5, 0.976072, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540105, 0.5, 0.657029, 0.712695, 0.976072, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+          { 7540107, 0.712695, 0.657029, 0.92539, 0.976072, 0, 0, 0, 1, 1, 0, 1, 1, 0 },
+        } },
+    },
+    s = { ["Krol'dok Stronghold"] = 1 },
+  },
 }
 
 -- Tram: the two city icons open their own station (the Ironforge row in Data.lua has entrance = "Deeprun Tram (Ironforge)").
@@ -337,10 +422,20 @@ ns.FOREVER_DOORS = {
   { c = 0, x = -4821.0, y = -937.6, zone = 1455, label = "The Hall of Thanes", d = 3065, floor = 1, note = "Door west of the Great Forge, behind the High Seat" },
   { c = 0, x = -3704.1, y = -2371.2, zone = 1437, label = "Excavation Site: Wetlands", d = 2998, floor = 1, note = "Blue mist under a large tree", conf = "high" },
   { c = 0, x = 376.9, y = 524.8, zone = 1416, label = "City of Dalaran", d = 2959, floor = 1, note = "Portal at the end of the sewer pipe", conf = "medium" },
+  -- (1.9.0) the instances the server unlocked on 1.60.1.71139 (their Map rows were encrypted: placeholders until then):
+  -- each door at its hint's first point (ns.FOREVER_DOOR_HINTS below), "medium" - not confirmed, so a door learned in
+  -- game (Doors.lua) moves the icon there; lo / hi = the level range (mobalytics' Forever list)
+  { c = 0, x = -13286.8, y = 2193.1, zone = 1434, label = "The Drowned City", d = 2970, floor = 1, note = "Swirl by a cave of the sunken troll city", conf = "medium", lo = 35, hi = 40 },
+  { c = 0, x = -7303.0, y = -4238.9, zone = 2548, label = "Krol'dok Stronghold", d = 3039, floor = 1, note = "In the area 'Krol'dok Stronghold'", conf = "medium", lo = 40, hi = 45 },
+  { c = 1, x = -2532.7, y = -4925.1, zone = 1445, label = "Alcaz Prison", d = 2994, floor = 1, note = "Entry hall of the fortress on Alcaz Island", conf = "medium", lo = 48, hi = 53 },
+  { c = 1, x = 4572.0, y = -5077.5, zone = 1447, label = "Blackmaw Hold", d = 2974, floor = 1, note = "Timbermaw door at the end of a furbolg tunnel", conf = "medium", lo = 55, hi = 60 },
+  { c = 1, x = -5924.0, y = -970.1, zone = 1441, label = "The Shaper's Terrace", d = 3001, floor = 1, note = "Swirl on the north rim of Un'Goro", conf = "medium", lo = 58, hi = 60 },
 }
 
 -- (1.0.0) The instances Forever lists that are NOT in this client's files yet (their Map.db2 rows are encrypted or -
 -- Manor Mistmantle - have no map data): PLACEHOLDER icons on the world map (Doors.lua: hollow grey diamonds, no click),
+-- (1.9.0: on 1.60.1.71139 the server sent the key of five - m set below, each with a page above and a door row; Hyjal
+-- Summit and Barrow Deeps stay locked - keys 0da4670db36fb2a9 / da0e7785727a0a65 - and Manor Mistmantle's WDT absent)
 -- at the best candidate point p[1]. Every point is also a HINT: a door the addon learns in game (Doors.lua) within 150 yd
 -- of a point is confirmed at once, under this name. A hint whose instance has a row above (City of Dalaran) is no
 -- placeholder; it only names and confirms learned doors. Data only (data/doors/final_doors.json, client 1.60.1.70124):
@@ -351,15 +446,15 @@ ns.FOREVER_DOORS = {
 ns.FOREVER_DOOR_HINTS = {
   { n = "City of Dalaran", kind = "dungeon", c = 0, m = 2959, conf = "medium", zone = 1416, lo = 28, hi = 33, p = { { 376.9, 524.8 }, { 224.2, 176.4 } },
     why = "swirl at the end of the sewer pipe; alternative: the Underbelly swirl" },
-  { n = "The Drowned City", kind = "dungeon", c = 0, conf = "medium", zone = 1434, lo = 35, hi = 40, p = { { -13286.8, 2193.1 }, { -12354.1, 852.7 } },
+  { n = "The Drowned City", kind = "dungeon", m = 2970, c = 0, conf = "medium", zone = 1434, lo = 35, hi = 40, p = { { -13286.8, 2193.1 }, { -12354.1, 852.7 } },
     why = "swirl by a cave of the sunken troll city, Gillijim's Isle; alternative: the Vile Reef swirl" },
-  { n = "Krol'dok Stronghold", kind = "dungeon", c = 0, conf = "low", zone = 2548, lo = 40, hi = 45, p = { { -7303.0, -4238.9 } },
+  { n = "Krol'dok Stronghold", kind = "dungeon", m = 3039, c = 0, conf = "low", zone = 2548, lo = 40, hi = 45, p = { { -7303.0, -4238.9 } },
     why = "centre of the area 'Krol'dok Stronghold' (no portal in the files)" },
-  { n = "Alcaz Prison", kind = "dungeon", c = 1, conf = "low", zone = 1445, lo = 48, hi = 53, p = { { -2532.7, -4925.1 } },
+  { n = "Alcaz Prison", kind = "dungeon", m = 2994, c = 1, conf = "low", zone = 1445, lo = 48, hi = 53, p = { { -2532.7, -4925.1 } },
     why = "entry hall of the new fortress on Alcaz Island" },
-  { n = "Blackmaw Hold", kind = "dungeon", c = 1, conf = "low", zone = 1447, lo = 55, hi = 60, p = { { 4572.0, -5077.5 }, { 4483.0, -4998.1 }, { 4222.6, -5234.4 } },
+  { n = "Blackmaw Hold", kind = "dungeon", m = 2974, c = 1, conf = "low", zone = 1447, lo = 55, hi = 60, p = { { 4572.0, -5077.5 }, { 4483.0, -4998.1 }, { 4222.6, -5234.4 } },
     why = "Timbermaw door at the end of a new furbolg tunnel" },
-  { n = "Shaper's Terrace", kind = "dungeon", c = 1, conf = "medium-low", zone = 1441, lo = 58, hi = 60, p = { { -5924.0, -970.1 }, { -6102.3, -1250.1 } },
+  { n = "Shaper's Terrace", kind = "dungeon", m = 3001, c = 1, conf = "medium-low", zone = 1441, lo = 58, hi = 60, p = { { -5924.0, -970.1 }, { -6102.3, -1250.1 } },
     why = "swirl on 'The Shaper's Terrace', the north rim of Un'Goro" },
   { n = "Hyjal Summit", kind = "raid", c = 1, conf = "medium-low", zone = 2482, lo = 60, hi = 60, p = { { 5540.5, -3885.8 } },
     why = "raid swirl in the ruins of the Summit of Eternity" },
@@ -398,7 +493,7 @@ if ns.FLAVOR == "forever" then
     for _, door in ipairs(ns.FOREVER_DOORS) do
         local dm = ns.DUNGEON_MAPS[door.d]
         if dm and dm.f[door.floor or 1] and ns.INSTANCES and not ns.DUNGEON_ENTRANCES[door.label] then
-            ns.INSTANCES[#ns.INSTANCES + 1] = { door.c, door.x, door.y, door.label, door.kind or "dungeon", zone = door.zone, door = door }
+            ns.INSTANCES[#ns.INSTANCES + 1] = { door.c, door.x, door.y, door.label, door.kind or "dungeon", door.lo, door.hi, zone = door.zone, door = door }
             ns.DUNGEON_ENTRANCES[door.label] = { d = { door.d }, floor = door.floor or 1, note = door.note }
         end
     end

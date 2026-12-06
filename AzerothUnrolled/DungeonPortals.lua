@@ -7,6 +7,7 @@ if ns.inert then return end -- (1.3.1: another copy of the add-on runs - OneCopy
 --   portal M2 197007 placements (Forever WMO/ADT doodads), Map.db2 Corpse (= the instance entrance), AreaTrigger.db2 (fdid 1354401).
 -- ns.DUNGEON_PORTALS[caveKey] = list of { x, y = 0..1 of the 1002x668 picture, m = instance MapID (ns.DUNGEON_MAPS key),
 --   f = floor index the icon opens, n = enUS label (localize: GetRealZoneText(m) / GetLFGDungeonInfo(lfg)), lfg = LFGDungeons ID or nil,
+--   wing = (1.9.0) a wing without an LFGDungeons row: named "<dungeon> - <its floor's name>" (Dungeon.lua PortalName),
 --   fx, fy = where this build's own data puts the portal when that is > 20 yd from the drawn swirl (information only) }
 ns.DUNGEON_PORTALS = {
   brm_spire = { -- Blackrock Spire
@@ -35,16 +36,26 @@ ns.DUNGEON_PORTALS = {
   },
   -- brm_caverns: its one swirl (px 744,351) is Cataclysm's Blackrock Caverns (map 645) - not in Forever's Map.db2, and Forever's
   --   Blackrock Mountain WMO (7952336) has no geometry at that level: drop the level from the hub.
-  -- sm: the art's two swirls are MoP's "Scarlet Monastery" / "Scarlet Halls" doors; Forever has 4 wings and its WMO (107218) holds
-  --   portal M2 197007 at px 792.8,148.3 and 867.1,323.7 (22 yd behind each drawn door) - which wing each opens is not in client data.
-  --   PENDING in-game capture (stand in each wing portal, /unroll debug prints UnitPosition): no SM icons until then.
+  -- sm: the art's two swirls are MoP's "Scarlet Monastery" / "Scarlet Halls" doors; Forever has 4 wings. (1.9.0, a player's
+  --   report: "Sm entrances are missing") The four wing doors: the Classic Era client's AreaTrigger.db2 (1.15.9.69722,
+  --   data/db2/classic_era_1.15.9.69722) rows 45 / 614 / 612 / 610 at the monastery - Forever's client has none there (the
+  --   server holds them) - named by AzerothCore's areatrigger_teleport ("Scarlet Monastery - Graveyard (Entrance)" etc., the
+  --   wing each opens; tools/bosses/research/wf16_forever_tools/entrances.py). Forever's own WMO (107218) holds portal M2
+  --   197007 5.0 yd from the Armory door and 6.9 yd from the Cathedral door (px 867.1,323.7 and 792.8,148.3); the Graveyard
+  --   and Library doors have none in its default doodad set. Icons at the trigger points (not drawn in this art).
+  sm = { -- Scarlet Monastery Entrance
+    { x = 0.6753, y = 0.1789, m = 189, f = 1, n = "Graveyard", wing = true }, -- px 677,120 world 2924.4,-798.4 | Classic AT[45]
+    { x = 0.8045, y = 0.6520, m = 189, f = 2, n = "Library", wing = true }, -- px 806,436 world 2859.7,-824.9 | Classic AT[614]
+    { x = 0.8745, y = 0.5184, m = 189, f = 3, n = "Armory", wing = true }, -- px 876,346 world 2878.0,-839.3 | Classic AT[612]; Forever M2 5.0 yd
+    { x = 0.7832, y = 0.1731, m = 189, f = 4, n = "Cathedral", wing = true }, -- px 785,116 world 2925.2,-820.5 | Classic AT[610]; Forever M2 6.9 yd
+  },
 }
 
 -- Hub maps (world-map icon -> entrance map at a FIXED default level; the level dropdown stays).
 ns.DUNGEON_HUBS = {
   ["Blackrock Mountain"] = { levels = { "brm_spire", "brm_depths" }, default = "brm_spire" }, -- upper: both zone gates + 3 of 5 portals
   ["Maraudon"] = { levels = { "maraudon1", "maraudon2" }, default = "maraudon1" }, -- holds the cave mouth (Map.db2[349] corpse, px 268,305)
-  ["Scarlet Monastery"] = { levels = { "sm" }, default = "sm" }, -- no portal icons yet; the 4 wings stay in the dropdown
+  ["Scarlet Monastery"] = { levels = { "sm" }, default = "sm" }, -- (1.9.0) the 4 wings' doors as icons (as Blackrock Mountain's: a wing's own map lists all four)
 }
 
 -- Level links on hub maps (DungeonLinks.lua): where the path DRAWN on a level leads to the hub's other level - a pin

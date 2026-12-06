@@ -5,8 +5,8 @@ if ns.inert then return end -- (1.3.1: another copy of the add-on runs - OneCopy
 -- which has its own mask, Masks\fog\<first tile fileDataID>.tga (OverlayData.lua, WoW Forever): the fog of war
 -- of the imagery's 16 and 32 px levels takes a piece's colour through it (MinimapLayer.lua).
 ns.FOG_MASK_ARTS = {
-    [1200] = true, [1997] = true, [2054] = true, [2121] = true, [2126] = true, [2130] = true, [2132] = true, [2133] = true, [2134] = true, [2147] = true, [2148] = true, [2149] = true,
-    [2150] = true, [2151] = true, [2152] = true, [2153] = true, [2154] = true, [2156] = true, [2157] = true, [2158] = true, [2159] = true, [2160] = true, [2161] = true, [2162] = true,
-    [2164] = true, [2165] = true, [2166] = true, [2167] = true, [2168] = true, [2169] = true, [2170] = true, [2171] = true, [2173] = true, [2174] = true, [2175] = true, [2177] = true,
-    [2178] = true, [2179] = true, [2180] = true, [2181] = true, [2182] = true, [2184] = true, [2185] = true,
+    [1200] = true, [1997] = true, [2031] = true, [2054] = true, [2121] = true, [2126] = true, [2130] = true, [2132] = true, [2133] = true, [2134] = true, [2147] = true, [2148] = true,
+    [2149] = true, [2150] = true, [2151] = true, [2152] = true, [2153] = true, [2154] = true, [2156] = true, [2157] = true, [2158] = true, [2159] = true, [2160] = true, [2161] = true,
+    [2162] = true, [2164] = true, [2165] = true, [2166] = true, [2167] = true, [2168] = true, [2169] = true, [2170] = true, [2171] = true, [2173] = true, [2174] = true, [2175] = true,
+    [2177] = true, [2178] = true, [2179] = true, [2180] = true, [2181] = true, [2182] = true, [2184] = true, [2185] = true,
 }

@@ -78,8 +78,88 @@ local function PlayerText(tenths, shown)
         info and info.name or UNKNOWN)
 end
 
+-- ((1.9.0-beta1) The no-writes view (Core.lua ns.LeaveMap): both lines are ours. Blizzard's cursor line shows only while
+-- its canvas - or a pin of it - has the mouse (WorldMapCoordsPanelMixin:OnUpdate, IsCanvasMouseFocusOrPinFocus), never
+-- now: the canvas lies hidden under the view, our catcher takes the mouse; and its panel is a frame of the map's own
+-- strata whose place against our view nothing of ours decides. So a frame of ours where the panel is - in the strata
+-- above the map's, over the view and other add-ons' icons (NoWrites.lua THE STRATA) - holds both lines, in the panel's
+-- order (the cursor's above the player's: WorldMapCoordsPanelTemplate's layoutIndex) and by its settings
+-- (showCursorCoords, showPlayerCoords, coordsByTenths: the CVars): the cursor's while the mouse is on the view, the
+-- player's always - each zone named where it is not the one at the view's centre. Blizzard's panel is at alpha 0 while
+-- the view is ours (a C-side alpha, as the canvas's - docs/no-writes-view.md C2) and back at 1 with the old way.
+-- Widget calls only for what changed: none while nothing moves.)
+local OWN_LEVEL = 9500 -- (in the strata above the map's: over other add-ons' icons, as the Follow label)
+local LINE_H = 15      -- (Blizzard's lines: WorldMapCoordsPanelTemplate, 100 x 15 each)
+local own
+local function OwnFrame()
+    if own then return own end
+    own = CreateFrame("Frame", nil, WorldMapFrame)
+    own:EnableMouse(false)
+    own:SetSize(100, LINE_H * 2)
+    own.player = own:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    own.player:SetJustifyH("LEFT")
+    own.player:SetPoint("BOTTOMLEFT", own, "BOTTOMLEFT", 0, 0)
+    own.player:Hide()
+    own.cursor = own:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    own.cursor:SetJustifyH("LEFT")
+    own.cursor:Hide()
+    own:Hide()
+    if ns.NoWrites then ns.NoWrites.Lift(own, OWN_LEVEL) end
+    return own
+end
+local function Line(fs, text)
+    if text then
+        if fs.said ~= text then
+            fs:SetText(text)
+            fs.said = text
+        end
+        if not fs:IsShown() then fs:Show() end
+    elseif fs:IsShown() then
+        fs:Hide()
+    end
+end
+local function PanelAlpha(a)
+    if panel and panel:GetAlpha() ~= a then panel:SetAlpha(a) end
+end
+local function OwnHide()
+    if own and own:IsShown() then own:Hide() end
+end
+local function OwnLines(self)
+    local core = ns.Core
+    local cam = core.Cam()
+    local onMap = cam and core.ZoneAtPoint(cam.x, cam.y)
+    local tenths = self.coordsByTenths
+    local ctext = self.showCursorCoords and core.MouseOnView() and CursorText(tenths, onMap) or nil
+    if ctext == "" then ctext = nil end
+    local ptext = self.showPlayerCoords and PlayerText(tenths, onMap) or nil
+    PanelAlpha(0)
+    if not (ctext or ptext) then return OwnHide() end
+    local o = OwnFrame()
+    if o.anchor ~= self then
+        o.anchor = self
+        o:ClearAllPoints()
+        o:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 0, 0)
+    end
+    Line(o.player, ptext)
+    Line(o.cursor, ctext)
+    local y = ptext and LINE_H or 0 -- (the cursor's line above the player's while that shows, else in its place)
+    if o.cy ~= y then
+        o.cy = y
+        o.cursor:ClearAllPoints()
+        o.cursor:SetPoint("BOTTOMLEFT", o, "BOTTOMLEFT", 0, y)
+    end
+    if not o:IsShown() then o:Show() end
+end
+
 local function After(self)
-    if not Active() then return end
+    if not Active() then
+        OwnHide()
+        PanelAlpha(1)
+        return
+    end
+    if ns.LeaveMap and ns.LeaveMap() then return OwnLines(self) end
+    OwnHide()
+    PanelAlpha(1)
     local tenths, shown = self.coordsByTenths, WorldMapFrame:GetMapID()
     if self.CursorCoords:IsShown() then
         local t = CursorText(tenths, shown)
@@ -104,8 +184,8 @@ local function Setup()
     end
 end
 
--- (tests) the panel hooked
-M.T = { Panel = function() return panel end }
+-- (tests) the panel hooked, our own lines' frame
+M.T = { Panel = function() return panel end, Own = function() return own end }
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")

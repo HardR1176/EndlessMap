@@ -403,6 +403,7 @@ local function NewBubble(i)
     b:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -STEP * (i - 1))
     if b.SetFrameStrata then b:SetFrameStrata("HIGH") end
     if b.SetFixedFrameStrata then b:SetFixedFrameStrata(true) end
+    if ns.NoWrites then ns.NoWrites.Lift(b) end -- ((1.9.0-beta1) with the column - its strata fixed)
 
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture(ART_BG)
@@ -452,6 +453,7 @@ local function BuildTip()
     if tip.SetFrameStrata then tip:SetFrameStrata("HIGH") end
     if tip.SetFixedFrameStrata then tip:SetFixedFrameStrata(true) end
     ns.SetLevelFixed(tip, LEVEL + 20)
+    if ns.NoWrites then ns.NoWrites.Lift(tip) end -- ((1.9.0-beta1) with the column - its strata fixed)
     tip:EnableMouse(false) -- (a drag over it still reaches the map)
     local edge = tip:CreateTexture(nil, "BACKGROUND", nil, -8)
     edge:SetAllPoints(tip)
@@ -512,6 +514,8 @@ local function Build()
     if holder.SetFrameStrata then holder:SetFrameStrata("HIGH") end
     if holder.SetFixedFrameStrata then holder:SetFixedFrameStrata(true) end
     ns.SetLevelFixed(holder, LEVEL)
+    -- ((1.9.0-beta1) the no-writes view: the strata above the map's - the game rule's too (NoWrites.lua THE STRATA))
+    if ns.NoWrites then ns.NoWrites.Lift(holder) end
     holder:SetSize(SIZE, SIZE + STEP * (MAX - 1))
     holder:EnableMouse(false)
     Place()

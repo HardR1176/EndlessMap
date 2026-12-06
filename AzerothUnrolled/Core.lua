@@ -44,6 +44,7 @@ local DEFAULTS = {
     labels = true,       -- show important places
     labelsAtRest = true, -- keep them on the map when it isn't moving
     flightPaths = true,
+    towns = true,        -- (1.9.0-beta21) WoW Forever's towns and villages, their names and the game's town icon (TownData.lua)
     mosaic = true,       -- zone land shapes in their map style (see Render.lua)
     cells = true,        -- ...cut by zone-cell masks (off: by explored-area shapes)
     livePins = true,     -- map icons move with the map (off: hidden until it stops)
@@ -115,6 +116,12 @@ local function GamepadUI()
 end
 ns.Standby = function() return standby end
 local function On() return db.enabled and not standby end
+-- (1.9.0-beta1) The no-writes view is in force (docs/no-writes-view.md): the setting leaveMap on, the add-on on (not off,
+-- not in standby), WoW Forever or Classic Era - retail keeps the hand-over. Then nothing of the add-on's writes the game's
+-- map: no SetMapID, no view (InstantPanAndZoom), no wheel mode, no handler in its registries, no park (contract C1). The
+-- view rests in the "hold" state - detached above the game's canvas, which stays at alpha 0, the catcher taking the mouse
+-- and the wheel - and the game's own map changes are followed (OnMapChanged), never undone (C4).
+ns.LeaveMap = function() return db ~= nil and db.leaveMap == true and On() and ns.FLAVOR ~= "retail" end
 local restLevel = REST_LEVEL_FALLBACK
 local restStageCap = REST_LEVEL_FALLBACK + REST_BAND
 local labelsRestLevel = LABELS_LEVEL_REST_FALLBACK
@@ -332,7 +339,9 @@ local overlayMoving = false
 local function UpdateCanvasAlpha()
     local child = container.Child
     if not child then return end
-    local want = (overlayMoving and overlay:IsShown() and Render:IsReady()) and 0 or 1
+    -- ((1.9.0-beta1) the no-writes view: the game's canvas hidden the whole time the view is up - a cold start shows our
+    -- backdrop, not the game's art, which no longer lies under the view)
+    local want = (overlayMoving and overlay:IsShown() and (Render:IsReady() or ns.LeaveMap())) and 0 or 1
     -- (1.4.0-beta2, retail: /unroll test canvas - RetailWhy.lua - never hides the canvas, this session; nil on WoW Forever)
     if ns.retailTest and ns.retailTest.canvas then want = 1 end
     if child:GetAlpha() ~= want then child:SetAlpha(want) end
@@ -377,8 +386,19 @@ end
 -- takes the mouse, so a press grabs the map (or stops a glide) instead of
 -- clicking a pin sliding under the cursor.
 local function SetOverlayMode(moving)
-    local detached = moving and not live
+    -- ((1.9.0-beta1) the no-writes view: detached at rest too - our layers above the game's hidden canvas, which shows
+    -- nothing of ours to line up with; its own backdrop under our art)
+    local nw = ns.LeaveMap()
+    local detached = (moving and not live) or nw
     HostLayers(detached)
+    if nw and not overlay.backdrop then
+        -- (what shows where nothing of ours is drawn yet - a cold start, a gap -, under all our art: the dungeon view's
+        -- colour; made the first time the view is up)
+        overlay.backdrop = overlay:CreateTexture(nil, "BACKGROUND", nil, -8)
+        overlay.backdrop:SetAllPoints(overlay)
+        overlay.backdrop:SetColorTexture(0.06, 0.05, 0.04, 1)
+    end
+    if overlay.backdrop and overlay.backdrop:IsShown() ~= nw then overlay.backdrop:SetShown(nw) end
     local level = detached and OVERLAY_LEVEL_MOVING or restLevel
     if overlay.level ~= level then
         ns.SetLevelFixed(overlay, level)
@@ -414,8 +434,11 @@ local function SetOverlayMode(moving)
     -- (1.4.0-beta2, retail - the review of the real client, point 9: a hold that is live - Blizzard's map on the view, its
     -- pins in place, nothing sliding under the cursor - leaves the pins the mouse as at rest; on WoW Forever a hold is
     -- never live)
-    local catch = moving and not (live and state == "hold")
+    -- ((1.9.0-beta1) the no-writes view: the catcher always - every mouse event over the map is ours (the game's canvas,
+    -- hidden, would take its clicks and switch its map), the wheel too (the canvas would zoom itself under ours): OurClick)
+    local catch = nw or (moving and not (live and state == "hold"))
     if catcher:IsShown() ~= catch then catcher:SetShown(catch) end
+    if catcher:IsMouseWheelEnabled() ~= nw then catcher:EnableMouseWheel(nw) end
 
     overlayMoving = detached
     UpdateCanvasAlpha()
@@ -487,6 +510,14 @@ local function ReadRealView()
     local P = container:GetCurrentScrollX() or 0.5
     local Q = container:GetCurrentScrollY() or 0.5
     local vw = v.lw0 * v.fit0 * (M.x1 - M.x0) / (M.lw * s)
+    -- ((1.9.0-beta1) the no-writes view: the game's own zoom of its map - its scale over the one of its whole view (its zoom
+    -- levels' first, MapCanvasScrollControllerMixin:GetScaleForMinZoom) - on our view's size. The game fits its canvas to a
+    -- new window size only when it sizes the window itself or switches maps: MapWindow.lua's sizes no longer fit it (C1),
+    -- so its scale alone may be of another size)
+    local levels = ns.LeaveMap() and container.zoomLevels
+    if levels and levels[1] and levels[1].scale and levels[1].scale > 0 then
+        vw = ns.WidthForZoom(v, M, s / levels[1].scale)
+    end
     return { x = M.x0 + P * (M.x1 - M.x0), y = M.y0 + Q * (M.y1 - M.y0), vw = vw, map = M }
 end
 
@@ -515,6 +546,7 @@ end
 -- ((1.4.0-beta15, retail: RetailBench.lua) a map switch's time, in the player's client)
 local function SwitchMap(id)
     touched = true -- (1.6.4: a write into Blizzard's map - see standby; Portals.lua switches through here too)
+    if ns.NoteAction then ns.NoteAction("switch " .. tostring(id)) end -- ((1.9.0-beta1) the probe P2's ring, NoWrites.lua)
     local perf = ns.Perf
     if not perf then return WorldMapFrame:SetMapID(id) end
     local p0 = debugprofilestop()
@@ -538,7 +570,8 @@ end
 local park = { later = false }
 function park.Now()
     park.later = false
-    if not (ready and touched and On()) or WorldMapFrame:IsShown() then return end
+    -- ((1.9.0-beta1) never in the no-writes view: a park is a map switch - what the old way wrote waits for a /reload)
+    if not (ready and touched and On()) or WorldMapFrame:IsShown() or ns.LeaveMap() then return end
     if InCombatLockdown() then
         park.later = true
         return
@@ -823,7 +856,8 @@ end
 local function SyncMoving()
     local now = GetTime()
     -- (1.4.0-beta2, retail: a hold out of combat is live on the current map while its canvas can show the view - LiveMap)
-    live = (db.livePins ~= false and not (ns.retailTest and ns.retailTest.nolive) and fourArgPanZoom and not translucent
+    -- ((1.9.0-beta1) the no-writes view: never live - the game's map is never pointed at the view)
+    live = (not ns.LeaveMap() and db.livePins ~= false and not (ns.retailTest and ns.retailTest.nolive) and fourArgPanZoom and not translucent
         and (state ~= "hold" or (ns.SpaceFocus ~= nil and not InCombatLockdown()))
         and LiveSync(LiveMap(now))) or false
     liveT = now
@@ -1234,7 +1268,8 @@ local function DrawFrame()
     end
     if overlay:IsShown() then busy = Render:Draw(cam, v) end
     UpdateCanvasAlpha()
-    if db.labels and state ~= "off" and (Moving() or db.labelsAtRest) then
+    -- ((1.9.0-beta1) the no-writes view's rest is a hold: still, so the labels at rest as the setting has them)
+    if db.labels and state ~= "off" and ((Moving() and not (state == "hold" and ns.LeaveMap())) or db.labelsAtRest) then
         labelLayer:Show()
         local p0 = ns.Perf and debugprofilestop()
         Labels:Draw(cam, v)
@@ -1247,6 +1282,9 @@ local function DrawFrame()
         redrawAsked = false
         busy = true
     end
+    -- ((1.9.0-beta1) the no-writes view drawn: what lies on it placed again - the map pin, other add-ons' icons
+    -- (ns.Core.OnViewChanged) - once the camera is final for the frame: NoWrites.lua)
+    if ns.LeaveMap() then ns.NoWrites.Drawn(cam, v) end
     return busy
 end
 
@@ -1270,26 +1308,31 @@ local function GoOff()
         driver:Hide()
         SetBlizzardWheel(false)
     end
+    if ns.NoWrites then ns.NoWrites.Off() end -- ((1.9.0-beta1) the no-writes view's own frames go with it)
 end
 
 -- keepFocus: after our own settle, keep the art layering exactly as it was
 -- while moving (the camera didn't move, so nothing should change).
 local function EnterRest(keepFocus)
     Render:SetFadeTime(nil)
-    state = "rest"
+    -- ((1.9.0-beta1) the no-writes view: the view comes to rest where it is, held - the "hold" state, detached above the
+    -- game's hidden canvas (SetOverlayMode), no hand-over, the wheel left as the game has it; ns.Core.AtRest says so)
+    local nw = ns.LeaveMap()
+    state = nw and "hold" or "rest"
     restAim = anchor
     fly, anchor = nil, nil
     live, livePrefID = false, nil
     targetVw = cam.vw
     RestCity()
-    SetBlizzardWheel(true)
-    SetOverlayMode(false)
+    if not nw then SetBlizzardWheel(true) end
+    SetOverlayMode(nw)
     if not keepFocus then FocusRealMap() end
-    -- With a translucent (opacity-slider) canvas, show Blizzard's map alone.
-    overlay:SetShown(not translucent)
+    -- With a translucent (opacity-slider) canvas, show Blizzard's map alone. ((1.9.0-beta1) not in the no-writes view:
+    -- the game's map lies hidden under ours)
+    overlay:SetShown(nw or not translucent)
     -- (hidden: nothing draws at rest, so drop half-done picture/ring fades;
     -- the next motion then starts from the settled look, like Blizzard's map)
-    if translucent then Render:HideAll() end
+    if translucent and not nw then Render:HideAll() end
     restBusy = DrawFrame()
     local following = ns.Follow and ns.Follow:Active() -- (1.3.0: FollowStep runs on every frame at rest)
     if restBusy then driver:Show() elseif not drag.pending and not realDirty and not following then driver:Hide() end
@@ -1319,6 +1362,16 @@ local function JumpToZoom(x, y, z)
     local world = ns.maps[ns.WORLD_MAP_ID]
     if not world then return false end
     cam.x, cam.y, cam.vw = x, y, ns.WidthForZoom(v, world, z)
+    if ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view: our camera alone, kept in its own bounds - no map to show it on; the maps on
+        -- top by the view, not by the game's map, which may lie elsewhere)
+        ClampCam(cam)
+        fly, anchor, restAim = nil, nil, nil
+        vel.x, vel.y = 0, 0
+        UpdateFocus(GetTime(), true)
+        EnterRest(true)
+        return true
+    end
     local M = (not InCombatLockdown() and ChooseHandover(cam, QuestSafe)) or ns.GetMap(WorldMapFrame:GetMapID())
     if not M then return false end
     if not Holds(M, cam) then ClampToMap(M, cam) end
@@ -1417,6 +1470,18 @@ local function EnterHold()
 end
 
 BeginSettle = function()
+    if ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view: no hand-over - the view rests where it is, in the camera's own bounds
+        -- (NearestHoldable: a float's drift glided back, as below; a motion keeps it there - ClampCam)
+        local x, y = NearestHoldable(cam)
+        local ppx, ppy = ns.PixelsPerUnit(v, cam.vw)
+        if math.abs(x - cam.x) * ppx + math.abs(y - cam.y) * ppy >= 0.01 then
+            StartFly({ x = x, y = y, vw = cam.vw }, BeginSettle)
+            return
+        end
+        EnterRest(true)
+        return
+    end
     local M = ChooseHandover(cam)
     if not M then
         -- Safety net: ClampCam keeps the camera holdable, so this only
@@ -1534,6 +1599,12 @@ end
 -- current map (no map switch, BeginSettle's rule). nil: no map.
 local function FlightTarget(x, y, vw)
     local t = { x = x, y = y, vw = vw }
+    if ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view: the view itself, in the camera's own bounds - no map to land on)
+        if t.vw > 1 then t.vw = 1 end
+        t.x, t.y = NearestHoldable(t)
+        return t
+    end
     local combat = InCombatLockdown()
     local M = (not combat and ChooseHandover(t, QuestSafe)) or (combat and ns.GetMap(WorldMapFrame:GetMapID())) or nil
     if not M and not combat then
@@ -1848,6 +1919,12 @@ end
 -- Blizzard's map stays; out of combat the settle is tried again now and then, in combat when it ends.
 local function FollowHeld(dt, now)
     if FollowCamera(dt, now, true) == nil then return end
+    if ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view's rest is this hold: the camera goes on with the unit in its own bounds - as
+        -- close to it as they let the view be (ClampCam, as a wheel zoom while following) -, no settle to try
+        ClampCam(cam)
+        return
+    end
     if not InCombatLockdown() and now - followZoneT > FOLLOW_ZONE_CHECK then
         followZoneT = now
         BeginSettle()
@@ -2005,10 +2082,10 @@ local function OnMouseWheel(_, delta)
         -- (UpdateFree). Only the part of that offset the free view's own bounds don't force (the world's or a
         -- continent's edge, see NearestHoldable) counts: zoomed in from there, the view comes back onto the unit as
         -- soon as a map can show it.
-        if not lastHolderID then
+        if not lastHolderID and not ns.LeaveMap() then
             -- (from rest the bound is the map the view rests on, when that is the world's or a continent's own view:
             -- from Eastern Kingdoms' whole view the world's nearest view of you lies elsewhere - zoomed about that, the
-            -- view first went away from you)
+            -- view first went away from you) ((1.9.0-beta1) not in the no-writes view: the game's map is not the view's)
             local R = ns.GetMap(WorldMapFrame:GetMapID())
             -- (1.4.0, retail: R.holder - every map that bounds the camera, RetailSpace.lua)
             if R and (R.id == ns.WORLD_MAP_ID or R.mapType == ns.MAPTYPE_CONTINENT or R.holder) then lastHolderID = R.id end
@@ -2078,9 +2155,18 @@ local holdPress
 local OurClick
 
 local function OnGlobalMouseDown(button)
-    holdPress = nil
+    -- (a press the catcher's own script took already in this press - CatcherDown - stays; any other is gone)
+    if not (holdPress and holdPress.caught and holdPress.button == button and holdPress.at == GetTime()) then holdPress = nil end
+    -- ((1.9.0-beta4) the catcher, or the strip beside its gap over the game's quest panel button - NoWrites.lua)
+    local mf = MouseFocus()
+    -- ((1.9.0-beta10) or Pins.lua's mouse frame over a marker the game's map draws over other add-ons' icons - the map's
+    -- in the no-writes view, its right click too: it goes through the marker and through Questie's icons to the map, as
+    -- Blizzard's pins and QuestieFrame.EnsureRightClickPassThrough let it - questpins qp.rightclick, 1.6.3)
+    local onMark = mf ~= nil and ns.LeaveMap() and ns.Pins ~= nil and ns.Pins:IsMouse(mf)
+    local onCatcher = mf ~= nil and catcher ~= nil and (mf == catcher or mf == catcher.gapStrip or onMark == true)
     -- (retail: ns.SpaceNavigate; WoW Forever holds only in combat, its clicks eaten there as before)
-    if state == "hold" and ns.SpaceNavigate and Usable() and MouseFocus() == catcher then
+    -- ((1.9.0-beta1) and the no-writes view, whose rest is a hold: every click on the map is ours - OurClick)
+    if state == "hold" and (ns.SpaceNavigate or ns.LeaveMap()) and Usable() and onCatcher and not holdPress then
         local x, y = CursorPos()
         holdPress = { button = button, x = x, y = y }
     end
@@ -2090,8 +2176,8 @@ local function OnGlobalMouseDown(button)
     -- Only presses on the bare map (or our mouse catcher while it moves) pan;
     -- presses on Questie icons or other pins behave as usual. ((1.6.3) Pins.lua's mouse frame - the marker under the
     -- cursor, at its Blizzard pin's level - is the map's: a press on one of our markers pans, as before)
-    local f = MouseFocus()
-    if f ~= container and f ~= container.Child and f ~= overlay and f ~= catcher and not (ns.Pins and ns.Pins:IsMouse(f)) then return end
+    local f = mf
+    if f ~= container and f ~= container.Child and f ~= overlay and not onCatcher and not (ns.Pins and ns.Pins:IsMouse(f)) then return end
     drag.pending = true
     drag.fromRest = (state == "rest")
     if state == "free" then
@@ -2105,6 +2191,21 @@ local function OnGlobalMouseDown(button)
     if state == "rest" then base = ReadRealView() or cam end
     drag.gx, drag.gy = ScreenToWorldWith(base, drag.sx, drag.sy)
     driver:Show()
+end
+
+-- ((1.9.0-beta13) the no-writes view) A press the catcher itself gets. Where another add-on's icon over it lets that
+-- button through (Questie's icons a right click: QuestieFrame.EnsureRightClickPassThrough, SetPassThroughButtons), the
+-- mouse focus is the icon - so OnGlobalMouseDown's test never saw it ours, and a right click straight on a Questie icon
+-- did nothing (1.9.0-beta10's known gap) - but the engine gives the press to the frame under it, the catcher: it is the
+-- map's, a click of ours (OurClick: a right click out a level), as on the game's map, where such an icon lets the right
+-- click through to the map (the author, 2026-11-29: "it should act the same"). Whichever comes first in the client, this
+-- script or GLOBAL_MOUSE_DOWN, the press is taken once.
+local function CatcherDown(_, button)
+    if holdPress and holdPress.button == button then return end
+    if state == "hold" and ns.LeaveMap() and Usable() then
+        local x, y = CursorPos()
+        holdPress = { button = button, x = x, y = y, caught = true, at = GetTime() }
+    end
 end
 
 local function OnGlobalMouseUp(button)
@@ -2123,8 +2224,15 @@ end
 
 -- The add-on's own click on the map, at rest and (1.4.0-beta12) while it holds; true: the click was ours.
 OurClick = function(button)
+    local nw = ns.LeaveMap()
+    -- ((1.9.0-beta1, the no-writes view: NoWrites.lua) the map pin - a Ctrl-click, or a click while the game's map pin
+    -- button is pressed, sets it there or takes it off over it: before anything else, as the game's pin handler takes any
+    -- click on its map then (WaypointLocationDataProviderMixin: its canvas and its global pin handlers))
+    if nw and ns.NoWrites.PlaceClick(button) then return true end
     -- (1.1.0, Follow.lua) a click on your arrow or a party member's dot follows them (on the one followed: stops)
     if ns.Follow and ns.Follow:OnCanvasClick(button) then return true end
+    -- ((1.9.0-beta1, the no-writes view) the map pin's own click: tracked on / off, its link into chat)
+    if nw and ns.NoWrites.PinClick(button) then return true end
     -- ((1.4.0-beta14, Portals.lua) a way across the world: a flight to its end - 1.5.0: before Dungeon.lua, whose bare detail art takes any click on it)
     if ns.Portals and ns.Portals:OnCanvasClick(button) then return true end
     -- (Dungeon.lua) a click on a dungeon / raid entrance label opens its maps
@@ -2137,6 +2245,9 @@ OurClick = function(button)
     -- the add-on's layout - Blizzard's map knows its children where Blizzard lays them out, and while the map holds it is
     -- another map)
     if ns.SpaceNavigate and ns.SpaceNavigate(button) then return true end
+    -- ((1.9.0-beta1, the no-writes view) the map under the cursor: into a zone or a city, out to the parent - the game's own
+    -- navigation, its canvas never clicked now (ns.Core.Navigate)
+    if nw and ns.Core.Navigate(button) then return true end
     return false
 end
 
@@ -2238,6 +2349,8 @@ local function QuestReturned()
         local real = ReadRealView()
         if real then cam.x, cam.y, cam.vw = real.x, real.y, real.vw end
         if not DiffersFromCam(qb) then return end -- (there: nothing to do)
+    elseif state == "hold" and ns.LeaveMap() and not DiffersFromCam(qb) then
+        return -- ((1.9.0-beta1) the no-writes view at rest, there already)
     end
     ns.Core.FlyToView(qb.x, qb.y, qb.vw)
 end
@@ -2248,6 +2361,23 @@ end
 local function OnFrameSizeChanged()
     restAim = nil -- (the layout changes: the point under the cursor with it)
     if not ready or state == "off" or not WorldMapFrame:IsShown() or v.W <= 0 then return end
+    if ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view: only our view fitted to the new size - the same world zoom (cam.vw), kept in
+        -- its bounds; the game's canvas, hidden, fits itself or not (MapWindow.lua's sizes call this instead of the game's
+        -- own fitting: C1)
+        if not UpdateView() then return end
+        anchor = nil
+        if drag.active then
+            local ppx, ppy = ns.PixelsPerUnit(v, cam.vw)
+            local sx, sy = CursorPos()
+            cam.x = drag.wx - (sx - v.W / 2) / ppx
+            cam.y = drag.wy - (sy - v.H / 2) / ppy
+            drag.lastSx, drag.lastSy = sx, sy
+        end
+        if state ~= "fly" then ClampCam(cam) end
+        if DrawFrame() then driver:Show() end -- (at rest: what the new size brings in still loading)
+        return
+    end
     if state == "rest" then
         local M = ns.GetMap(WorldMapFrame:GetMapID())
         if not M then return end
@@ -2394,6 +2524,159 @@ local function ExportCore()
                 if drawing then redrawAsked = true end
             end
         end,
+        -- ((1.9.0-beta1) the no-writes view - docs/no-writes-view.md)
+        -- the view at rest: the old way's rest, or the no-writes view's (a hold - Dungeon.lua, Doors.lua, MinimapLayer.lua)
+        AtRest = function() return state == "rest" or (state == "hold" and ns.LeaveMap()) end,
+        -- the mouse is on the view: our catcher has it (no frame of ours or of another add-on's above it under the cursor)
+        MouseOnView = function()
+            local f = MouseFocus()
+            -- ((1.9.0-beta4) or the strip beside the gap over the game's quest panel button - NoWrites.lua; (1.9.0-beta10)
+            -- or Pins.lua's mouse frame over a marker the game's map draws over other add-ons' icons - the map's)
+            return catcher:IsVisible() and f ~= nil and (f == catcher or f == catcher.gapStrip or (ns.Pins ~= nil and ns.Pins:IsMouse(f)))
+        end,
+        -- ((1.9.0-beta10) the mouse is on another add-on's icon on the view: a frame on NoWrites.lua's icon layer (IconHost.lua
+        -- puts each icon on a socket of its own there) - Pins.lua Under)
+        MouseOnIcon = function()
+            local L = ns.LeaveMap() and ns.NoWrites and ns.NoWrites.IconLayer()
+            local f = L and MouseFocus()
+            for _ = 1, 6 do
+                f = f and f.GetParent and f:GetParent()
+                if not f then return false end
+                if f == L then return true end
+            end
+            return false
+        end,
+        -- ((1.9.0-beta4) NoWrites.lua THE QUEST PANEL'S BUTTON: the gap over the game's button, the strip beside it)
+        Catcher = function() return catcher end,
+        ContinentAt = ContinentAt,
+        ZoneAt = ZoneAt,
+        -- a write of the old way's into the game's map this session (the probe P2's stamp, NoWrites.lua)
+        Touched = function() return touched end,
+        -- (Dungeon.lua) the dungeon view gone: our view back as it was before it (the camera untouched while off), never
+        -- the game's view
+        Resume = function()
+            if not ready or not WorldMapFrame:IsShown() then return end
+            if not On() or not UpdateView() then
+                GoOff()
+                return
+            end
+            fly, anchor, restAim = nil, nil, nil
+            vel.x, vel.y = 0, 0
+            ClampCam(cam)
+            overlay:Show()
+            EnterRest(true)
+        end,
+        -- (MapWindow.lua) a size of the add-on's: our view fitted to it (the game's own fitting is a write: C1)
+        Refit = OnFrameSizeChanged,
+        -- (Options.lua leaveMap) the old way's last act before the setting turns on: the wheel given back to the game
+        ModeChanging = function() if ready then SetBlizzardWheel(false) end end,
+        -- (Options.lua leaveMap) the setting changed: the view moved over to the other way, where it is
+        ModeChanged = function()
+            if not ready then return end
+            local nw = ns.LeaveMap()
+            if ns.NoWrites then ns.NoWrites.Start() end -- (the setting on the first time: its files start - see Setup)
+            if ns.Group then ns.Group:Start() end
+            if not ns.MapWritable() then catcher:SetScript("OnMouseWheel", OnMouseWheel) end -- (the catcher's wheel: Setup)
+            if ns.NoteAction then ns.NoteAction(nw and "mode on" or "mode off") end
+            if ns.NoWrites then ns.NoWrites.Strata(nw) end -- (our frames over other add-ons' icons: NoWrites.lua THE STRATA)
+            if not nw and ns.NoWrites then ns.NoWrites.Off() end
+            -- (the old way again: its handlers registered, once - Util.lua -, and, the add-on on, the game's canvas fitted to
+            -- the window, which the no-writes view's sizes left as it was - MapWindow.lua)
+            ns.FlushMapWritable()
+            if ns.MapWritable() and On() then
+                touched = true
+                WorldMapFrame:OnFrameSizeChanged()
+            end
+            if not WorldMapFrame:IsShown() or (ns.Dungeon and ns.Dungeon.IsActive and ns.Dungeon:IsActive()) then return end
+            if not On() then
+                GoOff()
+            elseif state == "off" then
+                ResyncFromReal()
+            elseif nw then
+                if state == "rest" then EnterRest(true) else DrawFrame() end
+            elseif state == "hold" then
+                BeginSettle()
+            else
+                DrawFrame()
+            end
+        end,
+        -- A click on the map nothing of ours took (OurClick): the game's own navigation (MapCanvasMixin:NavigateToCursor,
+        -- NavigateToParentMap) in our view. A left click: on the maps the view is on (ViewChain), deepest first, the game's
+        -- map at the cursor there (NavigateToCursor's C_Map.GetMapInfoAtPosition - over the sea none), up to one we draw:
+        -- the first deeper than the view, flown to whole. A right click: the map the view is on (ViewChain's deepest) - its
+        -- parent, whole; on the world map nothing. true: the click is the map's.
+        Navigate = function(button)
+            if (button ~= "LeftButton" and button ~= "RightButton") or not UpdateView() then return false end
+            local function Whole(M) return ns.WidthForZoom(v, M, 1) end
+            local target
+            if button == "LeftButton" then
+                local sx, sy = CursorPos()
+                local px, py = ScreenToWorldWith(cam, sx, sy)
+                local chain = ns.Core.ViewChain()
+                for i = #chain, 1, -1 do
+                    local on = chain[i]
+                    if ns.RectContains(on, px, py) then
+                        local ok, info = pcall(C_Map.GetMapInfoAtPosition, on.id, (px - on.x0) / (on.x1 - on.x0), (py - on.y0) / (on.y1 - on.y0))
+                        local id, guard = ok and type(info) == "table" and info.mapID or nil, 0
+                        while id and id ~= on.id and not ns.maps[id] and guard < 8 do
+                            local mi = C_Map.GetMapInfo(id)
+                            id, guard = mi and mi.parentMapID, guard + 1
+                        end
+                        local M = id and id ~= on.id and ns.maps[id]
+                        if M and Whole(M) < cam.vw * 0.9 then
+                            target = M
+                            break
+                        end
+                    end
+                end
+            else
+                local chain = ns.Core.ViewChain()
+                local on = chain[#chain]
+                local p, guard = on and not on.isWorld and on.parent, 0
+                while p and p ~= 0 and not ns.maps[p] and guard < 8 do
+                    local info = C_Map.GetMapInfo(p)
+                    p, guard = info and info.parentMapID, guard + 1
+                end
+                target = p and ns.maps[p]
+            end
+            if target then ns.Core.FlyToView(target.cx, target.cy, math.min(Whole(target), 1)) end
+            return true
+        end,
+        -- The maps the view is on, at its centre, outermost first (the breadcrumb, a right click): the world; the continent
+        -- there (ContinentAt) and the zone or city there (ZoneAt), each while the view is at least about its whole view
+        ViewChain = function()
+            local out = { ns.maps[ns.WORLD_MAP_ID] }
+            if not UpdateView() then return out end
+            local c = ContinentAt(cam.x, cam.y)
+            local C = c and ns.maps[c]
+            if C and ns.WidthForZoom(v, C, 1) >= cam.vw * 0.9 then
+                out[#out + 1] = C
+                local z = ZoneAt(cam.x, cam.y, c)
+                local Z = z and ns.maps[z]
+                if Z and ns.WidthForZoom(v, Z, 1) >= cam.vw * 0.9 then out[#out + 1] = Z end
+            end
+            return out
+        end,
+        -- (other add-ons' icons on the view - section 9 of the design: the interface)
+        IconLayer = function() return ns.NoWrites and ns.NoWrites.IconLayer() end,
+        WorldToLayer = function(x, y)
+            local ppx, ppy = ns.PixelsPerUnit(v, cam.vw)
+            return v.W / 2 + (x - cam.x) * ppx, v.H / 2 + (y - cam.y) * ppy
+        end,
+        WorldZoom = function() return ns.WorldZoom(v, cam.vw) end,
+        -- ((1.9.0-beta4) QuestAreas.lua: a map's own zoom at this view - Pins.lua Drawn's rule)
+        ZoomOf = function(e) return ns.ZoomOf(v, e, cam.vw) end,
+        OnViewChanged = function(fn) if ns.NoWrites then ns.NoWrites.OnViewChanged(fn) end end,
+        MapsInView = function()
+            local out = {}
+            if not (v.W > 0 and v.H > 0) then return out end
+            local ppx, ppy = ns.PixelsPerUnit(v, cam.vw)
+            local hx, hy = v.W / 2 / ppx, v.H / 2 / ppy
+            for _, e in ipairs(ns.drawList) do
+                if e.x0 < cam.x + hx and e.x1 > cam.x - hx and e.y0 < cam.y + hy and e.y1 > cam.y - hy then out[#out + 1] = e end
+            end
+            return out
+        end,
     }
 end
 
@@ -2461,6 +2744,7 @@ local function Setup()
     overlay:EnableMouse(false)
     overlay.mouse = false
     overlay:Hide()
+    -- ((1.9.0-beta1) overlay.backdrop: the no-writes view's own backdrop, made and shown by SetOverlayMode in that view)
 
     labelLayer = CreateFrame("Frame", nil, container)
     ns.SetLevelFixed(labelLayer, labelsRestLevel)
@@ -2486,6 +2770,10 @@ local function Setup()
     catcher:SetAllPoints(container)
     catcher:EnableMouse(true)
     catcher:Hide()
+    -- ((1.9.0-beta1) the no-writes view: the wheel too, ours alone - its script set while the setting is on (here, or
+    -- ModeChanged), SetOverlayMode enabling it in that view only; else the wheel goes on to the canvas container as before)
+    if not ns.MapWritable() then catcher:SetScript("OnMouseWheel", OnMouseWheel) end
+    catcher:SetScript("OnMouseDown", CatcherDown) -- ((1.9.0-beta13) the presses other add-ons' icons let through to it)
 
     driver = CreateFrame("Frame")
     driver:Hide()
@@ -2519,7 +2807,9 @@ local function Setup()
         hooksecurefunc(WorldMapFrame, "OnCanvasPanChanged", MarkRealDirty)
     end
     if WorldMapFrame.AddCanvasClickHandler then
-        WorldMapFrame:AddCanvasClickHandler(OnCanvasClick, 100)
+        -- ((1.9.0-beta1) the old way's: registered once it may write the map - at once, or when leaveMap is turned off
+        -- (Util.lua WhenMapWritable); the no-writes view registers nothing: its clicks come through the catcher)
+        ns.WhenMapWritable(function() WorldMapFrame:AddCanvasClickHandler(OnCanvasClick, 100) end)
     end
     container:HookScript("OnMouseWheel", OnMouseWheel)
     -- (as Blizzard_GamepadSmartNavigation/Debug.lua:67 hooks an OnUpdate)
@@ -2549,6 +2839,10 @@ local function Setup()
     -- park once the view has given the map back (1.8.1-beta1 parked in the hook above, while the view still owned the map:
     -- its own OnMapChanged took that for the player's map change; the fuzz: dungeons.setmap)
     WorldMapFrame:HookScript("OnHide", park.Now)
+    -- ((1.9.0-beta1) the no-writes view's own files (NoWrites.lua, ForeverGroup.lua) start the first time the setting is on:
+    -- now, or when it is turned on (ModeChanged) - nothing of them runs before)
+    if ns.NoWrites then ns.NoWrites.Start() end
+    if ns.Group then ns.Group:Start() end
 end
 
 ---------------------------------------------------------------------------
@@ -2567,6 +2861,10 @@ local function Refresh()
         GoOff()
     elseif state == "off" or state == "rest" then
         ResyncFromReal()
+    elseif state == "hold" and ns.LeaveMap() then
+        -- ((1.9.0-beta1) the no-writes view's rest: drawn again and on while the draw is busy - a picture or the imagery
+        -- still loading - by the driver's hold branch, as the old way's rest goes on through ResyncFromReal)
+        if DrawFrame() then driver:Show() end
     else
         DrawFrame()
     end
@@ -2598,6 +2896,9 @@ SlashCmdList[ns.SLASH] = function(input)
         if ns.UpdateNotice then ns.UpdateNotice:Status() else Print("version: not available") end
     elseif cmd == "follow" or cmd == "openzoom" or cmd == "openfollow" then
         if ns.Follow then ns.Follow:Slash(cmd, num, Print, arg) else Print(cmd .. ": not available") end
+    elseif cmd == "areas" then
+        -- ((1.9.0-beta9) what the quest areas did this session, for a test of the zoom - QuestAreas.lua)
+        if ns.QuestAreas and ns.QuestAreas.Slash then ns.QuestAreas.Slash(arg, Print) else Print("quest areas: none on this client") end
     elseif cmd == "taint" then
         -- (1.1.1) Did a map switch of ours put quest objects into Blizzard's quest cache (QuestSafe)?
         local cache, n, mine, list = QuestCache and QuestCache.objects, 0, 0, {}
@@ -2619,6 +2920,8 @@ SlashCmdList[ns.SLASH] = function(input)
             local secure, by = issecurevariable(d, "questID")
             Print("quest log details: " .. (secure and "clean" or ("tainted by " .. tostring(by))))
         end
+        -- ((1.9.0-beta1, NoWrites.lua) the no-writes view's probes: the game's map checked, the events inside our calls
+        if ns.NoWrites then ns.NoWrites.TaintReport(Print) end
     elseif cmd == "bench" and ns.RetailBench then
         -- (1.4.0-beta15, retail: RetailBench.lua) what the map costs in this client
         ns.RetailBench.Slash(arg, Print)
@@ -2670,9 +2973,9 @@ SlashCmdList[ns.SLASH] = function(input)
             Print(("zoom %s | depth %gx | step %gx | speed %gx | labels %s (still: %s)"):format(
                 OnOff(db.enabled), db.maxZoom, db.zoomStep, db.flySpeed, OnOff(db.labels), OnOff(db.labelsAtRest)))
         else
-            Print(("zoom %s | depth %gx | step %gx | speed %gx | labels %s (still: %s, flight: %s) | dungeons %s"):format(
+            Print(("zoom %s | depth %gx | step %gx | speed %gx | labels %s (still: %s, flight: %s, towns: %s) | dungeons %s"):format(
                 OnOff(db.enabled), db.maxZoom, db.zoomStep, db.flySpeed,
-                OnOff(db.labels), OnOff(db.labelsAtRest), OnOff(db.flightPaths), OnOff(db.dungeons)))
+                OnOff(db.labels), OnOff(db.labelsAtRest), OnOff(db.flightPaths), OnOff(db.towns ~= false), OnOff(db.dungeons)))
         end
         -- ((1.4.0-beta4) C: the short command by the game - /unroll on WoW Forever and Classic Era, /emap on retail)
         local C = ns.COMMAND
@@ -2685,9 +2988,10 @@ SlashCmdList[ns.SLASH] = function(input)
         -- (1.4.0) on retail only the lines of what it has there: no mosaic, cells, dungeon maps, markers, bosses, doors,
         -- city or cave switch (WoW Forever's; RetailRender.lua draws Blizzard's own pictures)
         local forever = ns.FLAVOR ~= "retail"
-        Print(C .. (forever and " labels | rest | flight   toggle place labels" or " labels | rest   toggle place labels"))
+        Print(C .. (forever and " labels | rest | flight | towns   toggle place labels" or " labels | rest   toggle place labels"))
         if forever then
             Print(C .. " mosaic        toggle unexplored zone land (map-style mosaic)")
+            Print(C .. " unexplored <0-100>  the fog of war over unexplored land, 0 clear (its button's slider)") -- (1.9.0-beta14)
             Print(C .. " cells         toggle seamless zone cells (off: land shapes only)")
         end
         Print(C .. " livepins      toggle map icons moving with the map (off: hidden while moving)")
@@ -2711,6 +3015,10 @@ SlashCmdList[ns.SLASH] = function(input)
         Print(C .. " openzoom <N>  the world zoom M opens the map at, on your character (default 14; off: as the game does)")
         Print(C .. " openfollow    toggle M also following you (default on)")
         Print(C .. " taint         check that the map left the objective tracker's quest data clean")
+        -- ((1.9.0-beta8) a test of the quest areas - QuestAreas.lua)
+        if ns.QuestAreas and ns.QuestAreas.Slash then
+            Print(C .. " areas         what the quest areas did this session (a test of the zoom)")
+        end
         Print(C .. " debug         show how the map layers are stacked")
         if ns.RetailBench then Print(C .. " bench         what the map costs on this machine (it flies itself for about a minute and a half)") end
         if ns.RetailWhy then -- (1.4.0-beta2, retail: RetailWhy.lua)
@@ -2815,7 +3123,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
             end
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if ready and state == "hold" and WorldMapFrame:IsShown() then
+        -- ((1.9.0-beta1) the no-writes view's hold is its rest: nothing waits for the fight's end)
+        if ready and state == "hold" and WorldMapFrame:IsShown() and not ns.LeaveMap() then
             BeginSettle()
         end
         if park.later then park.Now() end -- (1.8.1: a map closed in the fight)

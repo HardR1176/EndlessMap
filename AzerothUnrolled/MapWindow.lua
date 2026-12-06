@@ -178,6 +178,14 @@ end
 -- Reset do nothing then)
 local function Fit()
     local core = ns.Core
+    -- ((1.9.0-beta1) the no-writes view: the game's map is not fitted - its OnFrameSizeChanged run by the add-on is a write
+    -- into it (docs/no-writes-view.md C1); its canvas lies hidden under ours. Our view alone fits the new size (Core.Refit);
+    -- the frame's size and place stay the add-on's calls, C-side (C2). The game fits its canvas at its own next size or
+    -- map switch, and Core.lua reads its view by its own zoom levels meanwhile (ReadRealView).)
+    if ns.LeaveMap and ns.LeaveMap() then
+        if core and core.Refit then core.Refit() end
+        return
+    end
     if core and core.Touch then core.Touch() end
     WorldMapFrame:OnFrameSizeChanged()
 end
@@ -400,6 +408,7 @@ function W:Reset(quiet)
     if not quiet and ns.Print then ns.Print("the map window: the game's place and size again") end
 end
 
+local GRAB_LEVEL = 9460 -- ((1.9.0-beta1) the no-writes view's level of the handle and the grip, as the map buttons')
 local function Build()
     if built or not W:Supported() then return end
     local f = WorldMapFrame
@@ -429,6 +438,12 @@ local function Build()
     grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Finish() end end)
     grip:SetScript("OnHide", Finish)
     grip:Hide()
+    -- ((1.9.0-beta1) the no-writes view: the title handle and the grip over other add-ons' icons (their fixed levels would
+    -- take a press there first) - NoWrites.lua THE STRATA; the old way: as they are)
+    if ns.NoWrites then
+        ns.NoWrites.Lift(handle, GRAB_LEVEL)
+        ns.NoWrites.Lift(grip, GRAB_LEVEL)
+    end
 
     hooksecurefunc("ShowUIPanel", function(frame) if frame == WorldMapFrame then After() end end)
     hooksecurefunc("UpdateUIPanelPositions", After)

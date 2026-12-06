@@ -349,6 +349,50 @@ ns.DUNGEON_BOSSES = {
     { e = 3369, o = 1, n = "Deathulus" }, -- no position: no position: unannounced instance, no guide, no spawn data
     { e = 3371, o = 2, n = "Crushfist Bloodbreaker" }, -- no position: no position: unannounced instance, no guide, no spawn data
   },
+  [2970] = { -- The Drowned City
+    { e = 3474, o = 1, n = "Zul'Alai" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3475, o = 2, n = "Var'Taka" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3476, o = 3, n = "Captain Dreadrise" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3478, o = 4, n = "Deathless Guardians" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3511, o = 5, n = "Primeval Elemental" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3479, o = 6, n = "Min'loth the Serpent" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+  },
+  [2974] = { -- Blackmaw Hold
+    { e = 3315, o = 1, n = "Withermaw" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3316, o = 2, n = "Impaan the Imprisoner" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3327, o = 3, n = "Elder Shaman Bloodmane" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3322, o = 4, n = "Bonesnout the Unbroken" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3334, o = 5, n = "Varrox Bleakhoof" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3323, o = 6, n = "Blackmaw Behemoth" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3336, o = 7, n = "Unbound Spirit" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+  },
+  [2994] = { -- Alcaz Prison
+    { e = 3403, o = 1, n = "Overseer Wrex" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3410, o = 2, n = "Tidemistress Ca'zass" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3418, o = 3, n = "Katerina the Cleaner" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3415, o = 4, n = "The Questioner" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3409, o = 5, n = "Blazeroar" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+  },
+  [3001] = { -- The Shaper's Terrace
+    { e = 3498, o = 1, n = "Titanosaur" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3499, o = 2, n = "Ravasaur Hunters" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3500, o = 3, n = "Thunderhoof" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3501, o = 4, n = "Venomridge" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3507, o = 5, n = "Direhorn Matriarch" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3503, o = 6, n = "Cinder" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3504, o = 7, n = "King Op" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3597, o = 8, n = "Snowtalon" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3505, o = 9, n = "Bolt" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3600, o = 10, n = "Vitrix" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3502, o = 11, n = "Nanaya" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+  },
+  [3039] = { -- Krol'dok Stronghold
+    { e = 3450, o = 1, n = "Slavecrusher Grox" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3452, o = 2, n = "Twilight Commander Zarmok" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3453, o = 3, n = "Handler Ashka" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3449, o = 4, n = "Nar'gurk" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+    { e = 3451, o = 5, n = "Overseer Mugg" }, -- no position: unlocked on 71139 - nobody has mapped it yet
+  },
 }
 
 -- ns.DUNGEON_ENTRANCE_PINS[instanceMapID] = { { f, u, v, n, q, src, a }, ... }: where you arrive inside (the exit portal).

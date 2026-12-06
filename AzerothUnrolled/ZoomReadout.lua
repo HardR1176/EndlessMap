@@ -48,6 +48,8 @@ local function Ensure()
     if not c then return false end
     frame = CreateFrame("Frame", nil, c)
     if ns.SetLevelFixed then ns.SetLevelFixed(frame, LEVEL) else frame:SetFrameLevel(LEVEL) end
+    -- ((1.9.0-beta1) the no-writes view: over other add-ons' icons - NoWrites.lua THE STRATA; the old way: as it was)
+    if ns.NoWrites then ns.NoWrites.Lift(frame, nil, true) end
     -- (1.3.0: right of Blizzard's map-pin button and the party bubbles under it (PartyBubbles.lua), below the dungeon
     -- view's bar - at 8, -8 it lay over the pin button)
     frame:SetPoint("TOPLEFT", c, "TOPLEFT", 40, -36)

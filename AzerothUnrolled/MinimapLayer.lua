@@ -93,6 +93,9 @@ local CLIENT_WIN, CLIENT_KEEP = 1, 0.25   -- the client tiles' window: a tile ro
 local LOAD_FADE = 0.15                    -- a picture fades in over this once loaded, however long the load takes (LoadA)
 local LEVEL_FADE = 0.2                    -- a level fades in / out over this
 local FOG_DESAT, FOG_DIM = 0.9, 0.6       -- unexplored land: desaturated this much, darkened to this
+local FOG_MID, FOG_GREY = 0.4, 0.22       -- (1.9.0-beta14) the unexplored button's slider: up to this share the pictures
+                                          -- grey as above (at it the fog of 1.8), from it a flat grey of this brightness
+                                          -- over them, opaque at 100
 local COARSE_LEVEL = 2                    -- (1.8.1) this level and the coarser ones: the fog's coarse masks (a zone explored
                                           -- whole through its cell, else each explored piece through its own mask)
 local MAX_TEX, MAX_MASKS = 8000, 2400     -- hard caps: the textures and masks this file ever makes - (1.8.1, the fog at every
@@ -106,7 +109,8 @@ local MAX_TEX, MAX_MASKS = 8000, 2400     -- hard caps: the textures and masks t
                                           -- (imageryflights FI11's setup); alive at once in a flight at most 3878, as 1.8.1
 -- (1.8.2) Five levels: the composites of 16, 32, 64 and 128 px per tile (NC), then the client's own tiles (CL) - each its
 -- draw layer and base sublevel, its copies one above that (the 128 px level and the client tiles share OVERLAY)
-local LAYERS = { { "BACKGROUND", 0 }, { "BORDER", 0 }, { "ARTWORK", 0 }, { "OVERLAY", 0 }, { "OVERLAY", 2 } }
+-- (each level's pictures at its sublevel, (1.9.0-beta14) their fog's grey one above, the full-colour copies two above)
+local LAYERS = { { "BACKGROUND", 0 }, { "BORDER", 0 }, { "ARTWORK", 0 }, { "OVERLAY", 0 }, { "OVERLAY", 3 } }
 local NC = 4                              -- (1.8.2) the composite levels; the client tiles are the level after them
 local CL = NC + 1
 local SEA_SUB = 7                         -- the sea masks' colour quads: OVERLAY 7, above every level
@@ -119,10 +123,12 @@ local grids                               -- [m] = { ax, bx, ay, by: world-map p
 local W0, H0 = 1002, 668                  -- the world map's art px (its entry: Setup)
 local holder, seaTex
 local levels = {}
-local masks = {}                          -- [mask key] = mask (shared by the copies of every level)
+-- ((1.9.0-beta18) a pool per frame the pictures lie in - a mask masks only the textures of its own frame: the holder's,
+-- the continents'; a placed map's (Data.lua PLACED_MAPS, Zephras Isle) its own frame one level above the holder - Grids)
+local mainPool = { tex = {}, mask = {}, masks = {} } -- masks: [mask key] = mask (shared by the copies of every level)
+local placedPools = {}                    -- the placed maps' pools, their frames made in Setup
 local seaQ = {}                           -- [m * 4096 + row * 64 + col] = the sea colour through that tile's sea mask
 local seaR = {}                           -- [m * 4096 + i] = the sea colour over grids[m].seaRects[i] (tiles without land)
-local freeTex, freeMask = {}, {}
 local nTex, nMask, nSkipped = 0, 0, 0
 local pending, fading = {}, {}            -- [texture] = true
 local tilesOf, setOf = {}, {}             -- [zone id] = explored mask tiles / explored pieces ("ox:oy:w:h"), this fogGen
@@ -198,14 +204,33 @@ local function SeaRects(g)
     return out
 end
 
+-- (1.9.0-beta17) t[m] of every grid, in the grids' order, as one string (a stamp; above: t[m] > above) - the grids were
+-- 0 and 1 alone up to beta 16
+local gridOrder
+local function PerGrid(t, above)
+    if not gridOrder then
+        gridOrder = {}
+        for m in pairs(grids) do gridOrder[#gridOrder + 1] = m end
+        table.sort(gridOrder)
+    end
+    local out = {}
+    for i, m in ipairs(gridOrder) do
+        local v = t[m]
+        if above then v = (v or 0) > above end
+        out[i] = tostring(v)
+    end
+    return table.concat(out, ",")
+end
 local function Grids()
     if grids ~= nil then return grids end
     local world = ns.maps and ns.maps[ns.WORLD_MAP_ID]
     if not (world and ns.WorldPosToMap and L:Supported()) then return nil end
     W0, H0 = world.lw, world.lh
     local out = {}
-    for m = 0, 1 do
-        local d = D[m]
+    -- (the instance maps of MinimapData.lua: 0, 1 and (1.9.0-beta17) 2991, Zephras Isle - placed by the add-on, Data.lua
+    -- PLACED_MAPS: ns.WorldPosToMap places its grid on that rect)
+    for m, d in pairs(D) do
+      if type(m) == "number" then
         local p = d and d.probe
         if p then
             local x0, y0 = ns.WorldPosToMap(m, (32 - p[2] - 0.5) * ADT, (32 - p[1] - 0.5) * ADT)
@@ -221,9 +246,22 @@ local function Grids()
                 for k = 1, #t - 2, 3 do g.tiles[t[k + 1] * 64 + t[k]] = t[k + 2] end
                 g.pages[CL] = g.tiles
                 g.seaRects = SeaRects(g)
+                -- ((1.9.0-beta18) a placed map's grid: its own frame above the holder - its land lies in another grid's
+                -- open sea, where that grid's pages and sea colour (OVERLAY 7, above every level) covered it: the author's
+                -- beta 17 screenshot, only its north tip outside the Eastern Kingdoms' page - and all of it clipped to
+                -- the map's rect (its pages' sea reaches far past it))
+                local e = ns.PLACED_MAPS and ns.PLACED_MAPS[d.cont] and ns.maps[d.cont]
+                if e then
+                    g.clip = { e.x0 * W0, e.y0 * H0, e.x1 * W0, e.y1 * H0 }
+                    g.pool = { tex = {}, mask = {}, masks = {} }
+                    placedPools[#placedPools + 1] = g.pool
+                else
+                    g.pool = mainPool
+                end
                 if g.bx > 0 and g.by > 0 then out[m] = g end
             end
         end
+      end
     end
     grids = next(out) and out or false
     return grids or nil
@@ -247,6 +285,16 @@ local function CellsOver(g, lev, x0, y0, x1, y1)
     return c0, r0, c1, r1
 end
 
+-- ((1.9.0-beta18) world-map px rect (x0, y0, x1, y1) inside grid g's clip - a placed map's rect, Grids -: nil if none
+-- of it is; a grid without a clip: the rect as it is)
+local function Clip(g, x0, y0, x1, y1)
+    local c = g.clip
+    if not c then return x0, y0, x1, y1 end
+    x0, y0, x1, y1 = math.max(x0, c[1]), math.max(y0, c[2]), math.min(x1, c[3]), math.min(y1, c[4])
+    if x1 - x0 <= 1e-3 or y1 - y0 <= 1e-3 then return nil end
+    return x0, y0, x1, y1
+end
+
 local function FileOf(lev, m, key)
     if lev.i == CL then return grids[m].tiles[key] end
     return D.path .. ("%d_%d_%d_%d.blp"):format(m, lev.px, key % 64, math.floor(key / 64))
@@ -255,15 +303,32 @@ end
 ---------------------------------------------------------------------------
 -- Pooled textures and masks
 ---------------------------------------------------------------------------
-local function NewTex(layer, sub)
-    local t = table.remove(freeTex)
+-- ((1.9.0-beta14) grey: a picture's fog grey (Grey) - at the cap a picture or a copy takes a grey's texture, a grey none)
+local greys = {}                          -- [grey] = its picture
+local function NewTex(layer, sub, grey, P)
+    P = P or mainPool
+    local t = table.remove(P.tex)
     if not t then
-        if nTex >= cap.tex then
+        local g, owner
+        if nTex >= cap.tex and not grey then
+            for g2, o in pairs(greys) do
+                if g2.pool == P then g, owner = g2, o break end
+            end
+        end
+        if g then
+            greys[g], owner.grey = nil, nil
+            g:Hide()
+            g:ClearAllPoints()
+            g:SetTexture(nil)
+            t = g
+        elseif nTex >= cap.tex then
             nSkipped = nSkipped + 1
             return nil
+        else
+            nTex = nTex + 1
+            t = P.frame:CreateTexture(nil, layer)
+            t.pool = P
         end
-        nTex = nTex + 1
-        t = holder:CreateTexture(nil, layer)
     end
     t:SetDrawLayer(layer, sub)
     t:ClearAllPoints()
@@ -277,12 +342,13 @@ end
 local function UnrefMask(m)
     m.refs = m.refs - 1
     if m.refs > 0 then return end
-    masks[m.key] = nil
+    local P = m.pool
+    P.masks[m.key] = nil
     m:Hide()
     m:ClearAllPoints()
     m:SetTexture(nil)
     m.key, m.file = nil, nil
-    freeMask[#freeMask + 1] = m
+    P.mask[#P.mask + 1] = m
 end
 
 local function FreeTex(t)
@@ -296,40 +362,48 @@ local function FreeTex(t)
         t:SetVertexColor(1, 1, 1, 1)
         t.desat = nil
     end
+    if t.grey then -- ((1.9.0-beta14) a picture's fog: its grey goes with it)
+        local g = t.grey
+        t.grey, greys[g] = nil, nil
+        FreeTex(g)
+    end
     t:Hide()
     t:ClearAllPoints()
     t:SetTexture(nil)
     t.key, t.m, t.base, t.at, t.a, t.fl, t.file = nil, nil, nil, nil, nil, nil, nil
     pending[t], fading[t] = nil, nil
-    freeTex[#freeTex + 1] = t
+    local P = t.pool
+    P.tex[#P.tex + 1] = t
 end
 
--- A mask tile T (key, file, mx, my, mw, mh: the whole file placed in world-map px) - shared, counted.
-local function MaskFor(T)
-    local m = masks[T.key]
+-- A mask tile T (key, file, mx, my, mw, mh: the whole file placed in world-map px) - shared, counted; of pool P's frame.
+local function MaskFor(T, P)
+    P = P or mainPool
+    local m = P.masks[T.key]
     if m then
         m.refs = m.refs + 1
         return m
     end
-    m = table.remove(freeMask)
+    m = table.remove(P.mask)
     if not m then
         if nMask >= cap.masks then
             nSkipped = nSkipped + 1
             return nil
         end
         nMask = nMask + 1
-        m = holder:CreateMaskTexture()
+        m = P.frame:CreateMaskTexture()
+        m.pool = P
     end
     m:SetTexture(T.file, "CLAMP", "CLAMP", "TRILINEAR")
     m:SetSize(T.mw, T.mh)
     m:SetPoint("TOPLEFT", holder, "TOPLEFT", T.mx, -T.my)
     m:Show()
     m.key, m.file, m.refs = T.key, T.file, 1
-    masks[T.key] = m
+    P.masks[T.key] = m
     return m
 end
 
--- Texture t shows world-map px rect (x0, y0, x1, y1) of the picture `file` that spans (fx0, fy0, fx1, fy1).
+-- Texture t shows world-map px rect (x0, y0, x1, y1) of the picture `file` that spans (fx0, fy0, fx1, fy1) (kept: t.fx0..).
 local function Put(t, file, x0, y0, x1, y1, fx0, fy0, fx1, fy1)
     t:SetTexture(file, "CLAMP", "CLAMP", "TRILINEAR")
     local w, h = fx1 - fx0, fy1 - fy0
@@ -337,6 +411,7 @@ local function Put(t, file, x0, y0, x1, y1, fx0, fy0, fx1, fy1)
     t:SetSize(x1 - x0, y1 - y0)
     t:SetPoint("TOPLEFT", holder, "TOPLEFT", x0, -y0)
     t.x0, t.y0, t.x1, t.y1, t.file = x0, y0, x1, y1, file
+    t.fx0, t.fy0, t.fx1, t.fy1 = fx0, fy0, fx1, fy1
 end
 
 ---------------------------------------------------------------------------
@@ -491,7 +566,8 @@ local function MaskTiles(m, x0, y0, x1, y1, coarse)
     local out = {}
     local g = grids[m]
     for _, e in ipairs(ns.drawList or {}) do
-        if e.mapType == ns.MAPTYPE_ZONE and e.parent == g.cont and not L.KEEP_CITY[e.id] and e.lw and e.lh
+        -- ((1.9.0-beta17) or the grid's own map: Zephras Isle, a zone on no continent)
+        if e.mapType == ns.MAPTYPE_ZONE and (e.parent == g.cont or e.id == g.cont) and not L.KEEP_CITY[e.id] and e.lw and e.lh
             and e.x0 * W0 < x1 and e.x1 * W0 > x0 and e.y0 * H0 < y1 and e.y1 * H0 > y0 then
             local whole = coarse and WholeZone(e)
             if whole then
@@ -558,13 +634,15 @@ local function BuildWindow(lev, x0, y0, x1, y1)
     lev.win = { x0, y0, x1, y1 }
     lev.short = nil -- (a picture the cap held back: built again next time)
     for m, g in pairs(grids) do
-        local c0, r0, c1, r1 = CellsOver(g, lev, x0, y0, x1, y1)
+        local wx0, wy0, wx1, wy1 = Clip(g, x0, y0, x1, y1)
+        local c0, r0, c1, r1
+        if wx0 then c0, r0, c1, r1 = CellsOver(g, lev, wx0, wy0, wx1, wy1) end
         if c0 then
             local have = g.pages[lev.i]
             for r = r0, r1 do
                 for c = c0, c1 do
                     local key = r * 64 + c
-                    if have[key] then want[m * 4096 + key] = true end
+                    if have[key] and Clip(g, CellRect(g, lev, c, r)) then want[m * 4096 + key] = true end
                 end
             end
         end
@@ -578,10 +656,12 @@ local function BuildWindow(lev, x0, y0, x1, y1)
     for k in pairs(want) do
         if not lev.tex[k] then
             local m, key = math.floor(k / 4096), k % 4096
-            local t = NewTex(lev.layer, lev.sub)
+            local g = grids[m]
+            local t = NewTex(lev.layer, lev.sub, nil, g.pool)
             if t then
-                local cx0, cy0, cx1, cy1 = CellRect(grids[m], lev, key % 64, math.floor(key / 64))
-                Put(t, FileOf(lev, m, key), cx0, cy0, cx1, cy1, cx0, cy0, cx1, cy1)
+                local cx0, cy0, cx1, cy1 = CellRect(g, lev, key % 64, math.floor(key / 64))
+                local px0, py0, px1, py1 = Clip(g, cx0, cy0, cx1, cy1)
+                Put(t, FileOf(lev, m, key), px0, py0, px1, py1, cx0, cy0, cx1, cy1)
                 t.key, t.m = k, m
                 lev.tex[k] = t
             else
@@ -597,7 +677,7 @@ end
 local COPY_BUDGET = 300 -- (1.3.0: at most this many copies made per frame; the rest the frames after)
 local copyBudget, copiesShort = COPY_BUDGET, false
 local function BuildCopies(lev)
-    local stamp = ("%d:%d:%d:%s:%s"):format(lev.gen, fogGen, fogWinGen, tostring(fogPre[0]), tostring(fogPre[1]))
+    local stamp = ("%d:%d:%d:%s"):format(lev.gen, fogGen, fogWinGen, PerGrid(fogPre))
     if lev.copyStamp == stamp then return end
     lev.copyStamp = stamp
     local want = {}
@@ -634,10 +714,10 @@ local function BuildCopies(lev)
             local x0, y0 = math.max(base.x0, T.ux0), math.max(base.y0, T.uy0)
             local x1, y1 = math.min(base.x1, T.ux1), math.min(base.y1, T.uy1)
             if x1 - x0 > 1e-3 and y1 - y0 > 1e-3 then
-                local c = NewTex(lev.layer, lev.sub + 1)
-                local mk = c and MaskFor(T)
+                local c = NewTex(lev.layer, lev.sub + 2, nil, base.pool)
+                local mk = c and MaskFor(T, base.pool)
                 if mk then
-                    Put(c, base.file, x0, y0, x1, y1, base.x0, base.y0, base.x1, base.y1)
+                    Put(c, base.file, x0, y0, x1, y1, base.fx0, base.fy0, base.fx1, base.fy1)
                     c:AddMaskTexture(mk)
                     c.mask, c.base, c.baseKey, c.m, c.key = mk, base, k, base.m, ck
                     lev.copies[ck] = c
@@ -655,7 +735,7 @@ end
 -- and over the tiles without land (the rectangles: the fog greys them with their page, the client tiles have none there).
 local function BuildSea()
     local w = fogWin
-    local stamp = ("%d:%s:%s"):format(fogWinGen, tostring(seaA[0] > 0), tostring(seaA[1] > 0))
+    local stamp = ("%d:%s"):format(fogWinGen, PerGrid(seaA, 0))
     if seaStamp == stamp then return end
     seaStamp = stamp
     local want, wantR = {}, {}
@@ -665,11 +745,15 @@ local function BuildSea()
             if c0 then
                 for r = r0, r1 do
                     for c = c0, c1 do
-                        if g.sea[r * 64 + c] then want[m * 4096 + r * 64 + c] = true end
+                        if g.sea[r * 64 + c] and Clip(g, CellRect(g, levels[CL], c, r)) then want[m * 4096 + r * 64 + c] = true end
                     end
                 end
                 for i, R in ipairs(g.seaRects) do
-                    if R[1] <= c1 and R[3] >= c0 and R[2] <= r1 and R[4] >= r0 then wantR[m * 4096 + i] = R end
+                    if R[1] <= c1 and R[3] >= c0 and R[2] <= r1 and R[4] >= r0 then
+                        local x0, y0 = CellRect(g, levels[CL], R[1], R[2])
+                        local _, _, x1, y1 = CellRect(g, levels[CL], R[3], R[4])
+                        if Clip(g, x0, y0, x1, y1) then wantR[m * 4096 + i] = R end
+                    end
                 end
             end
         end
@@ -691,10 +775,12 @@ local function BuildSea()
     for k, R in pairs(wantR) do
         if not seaR[k] then
             local m = math.floor(k / 4096)
-            local q = NewTex("OVERLAY", SEA_SUB)
+            local g = grids[m]
+            local q = NewTex("OVERLAY", SEA_SUB, nil, g.pool)
             if q then
-                local x0, y0 = CellRect(grids[m], levels[CL], R[1], R[2])
-                local _, _, x1, y1 = CellRect(grids[m], levels[CL], R[3], R[4])
+                local x0, y0 = CellRect(g, levels[CL], R[1], R[2])
+                local _, _, x1, y1 = CellRect(g, levels[CL], R[3], R[4])
+                x0, y0, x1, y1 = Clip(g, x0, y0, x1, y1)
                 q:SetColorTexture(sea[1], sea[2], sea[3], 1)
                 q:SetSize(x1 - x0, y1 - y0)
                 q:SetPoint("TOPLEFT", holder, "TOPLEFT", x0, -y0)
@@ -710,11 +796,13 @@ local function BuildSea()
         if not seaQ[k] then
             local m, key = math.floor(k / 4096), k % 4096
             local c, r = key % 64, math.floor(key / 64)
-            local q = NewTex("OVERLAY", SEA_SUB)
+            local g = grids[m]
+            local q = NewTex("OVERLAY", SEA_SUB, nil, g.pool)
             if q then
-                local x0, y0, x1, y1 = CellRect(grids[m], levels[CL], c, r)
+                local tx0, ty0, tx1, ty1 = CellRect(g, levels[CL], c, r)
                 local mk = MaskFor({ key = ("sea:%d:%d:%d"):format(m, c, r), file = ("%ssea_%d_%d_%d.tga"):format(D.maskPath, m, c, r),
-                    mx = x0, my = y0, mw = x1 - x0, mh = y1 - y0 })
+                    mx = tx0, my = ty0, mw = tx1 - tx0, mh = ty1 - ty0 }, g.pool)
+                local x0, y0, x1, y1 = Clip(g, tx0, ty0, tx1, ty1)
                 if mk then
                     q:SetColorTexture(sea[1], sea[2], sea[3], 1)
                     q:SetSize(x1 - x0, y1 - y0)
@@ -876,17 +964,44 @@ local function Fog(t, f)
     t.desat = f > 0 or nil
 end
 
+-- (1.9.0-beta14) Picture t's grey (the fog above FOG_MID) at alpha a: a flat quad over the picture alone - land and
+-- sea pages, never the open water beyond them -, a sublevel above it and under its level's full-colour copies (the sea
+-- quads, OVERLAY 7, above both); made the first time it is wanted, freed with the picture (FreeTex), and the first to
+-- give way under the caps (NewTex: a picture or a copy takes a grey's texture). (Not one quad per level: it covered the
+-- continents' whole grids, the open sea between them grey - the author's screenshot, 2026-12-05.)
+local function Grey(t, lev, a)
+    local g = t.grey
+    if not g then
+        if a <= 0 then return end
+        g = NewTex(lev.layer, lev.sub + 1, true, t.pool)
+        if not g then return end
+        pending[g] = nil -- (a colour: nothing to load)
+        g:SetColorTexture(FOG_GREY, FOG_GREY, FOG_GREY, 1)
+        g:SetSize(t.x1 - t.x0, t.y1 - t.y0)
+        g:SetPoint("TOPLEFT", holder, "TOPLEFT", t.x0, -t.y0)
+        t.grey, greys[g] = g, t
+    end
+    SetA(g, a)
+end
+
 -- Returns: the target covers the view (every picture of it there loaded, the level in), the backdrop is loaded.
 local function Alphas()
     local covered, backdrop, whole = true, true, true
     local v = view
+    -- ((1.9.0-beta14) the fog's opacity - Options.lua unexplored, the unexplored button's slider: 0 full colour; up to
+    -- FOG_MID the pictures desaturate and darken to the fog of 1.8, from it a flat grey over them, opaque at 100 - the
+    -- author: "it isnt 100% at 100%", asked what covers it then: "Solid dark grey fog". The full-colour copies over
+    -- explored land and the sea above both, as before)
+    local s = ns.UnexploredShare and ns.UnexploredShare() or 1
+    local fk, gk = math.min(1, s / FOG_MID), math.max(0, (s - FOG_MID) / (1 - FOG_MID))
     for i = 1, CL do
         local lev = levels[i]
         if lev.live then
             for _, t in pairs(lev.tex) do
                 local ta = LoadA(t)
                 SetA(t, ta * lev.a)
-                Fog(t, fl[t.m] or 0)
+                Fog(t, (fl[t.m] or 0) * fk)
+                Grey(t, lev, ta * lev.a * (fl[t.m] or 0) * gk)
                 if i == 1 and ta <= 0 then backdrop = false end
                 if i == 1 and ta < 1 then whole = false end -- (1.3.0: the backdrop faded in whole, under the holder at alpha 0)
                 if i == target and ta < 1 and t.x0 < v.x1 and t.x1 > v.x0 and t.y0 < v.y1 and t.y1 > v.y0 then covered = false end
@@ -1022,9 +1137,22 @@ local function Setup(host)
         holder:EnableMouse(false)
         holder:SetAlpha(0)
         holder:Hide()
-        seaTex = holder:CreateTexture(nil, "BACKGROUND", nil, -8)
+        -- ((1.9.0-beta3) one slot above the bottom: the no-writes view's backdrop (Core.lua SetOverlayMode) lies there, in
+        -- the same clipping block - the overlay's -, and at -8 the client drew it over this colour: black between the
+        -- continents, the author's 1.9.0-beta2 test; harness nowrites nw.backdrop)
+        seaTex = holder:CreateTexture(nil, "BACKGROUND", nil, -7)
         local s = D.sea
         seaTex:SetColorTexture(s[1], s[2], s[3], 1)
+        mainPool.frame = holder
+    end
+    -- ((1.9.0-beta18) a placed map's pictures: a frame of their own on the holder, one level above it - Place)
+    for _, P in ipairs(placedPools) do
+        if not P.frame then
+            P.frame = CreateFrame("Frame", nil, holder)
+            P.frame:SetAllPoints(holder)
+            P.frame:EnableMouse(false)
+            holder.level = nil
+        end
     end
     if holder:GetParent() ~= host then
         holder:SetParent(host)
@@ -1084,6 +1212,7 @@ local function Place(cam, v, ppx, ppy, host)
     end
     if holder.level ~= level then
         ns.SetLevelFixed(holder, level)
+        for _, P in ipairs(placedPools) do ns.SetLevelFixed(P.frame, level + 1) end
         holder.level = level
     end
     if not holder:IsShown() then holder:Show() end
@@ -1110,11 +1239,12 @@ function L:Draw(cam, v, ppx, ppy, host, pfvw, pfx0, pfy0, pfx1, pfy1)
     if not L:On() then
         if active or (holder and holder:IsShown()) then Off() end
         PinSync(1)
-        if ns.Core and ns.Core.State and ns.Core.State() == "rest" then L:RefreshPreview() end
+        if ns.Core and ns.Core.AtRest and ns.Core.AtRest() then L:RefreshPreview() end -- ((1.9.0-beta1) AtRest: the no-writes view's too)
         return false, false, false
     end
     if not Setup(host) then return false, false, false end
-    if not pinHooked then PinHook() end
+    -- ((1.9.0-beta1) the no-writes view: Blizzard's exploration pin is left as it is - its canvas lies hidden under ours)
+    if not pinHooked and not ns.LeaveMap() then PinHook() end
     Place(cam, v, ppx, ppy, host)
     -- the level: by physical screen px per ADT tile (both grids nearly the same: the first)
     local g = grids[0] or grids[1]
@@ -1181,8 +1311,8 @@ function L:Draw(cam, v, ppx, ppy, host, pfvw, pfx0, pfy0, pfx1, pfy1)
     elseif not active then
         busy = true
     end
-    PinSync(active and 1 - L:Share() or 1) -- ((1.8.0) the drawn map's share while the imagery shows; 0: hidden)
-    if active and ns.Core and ns.Core.State and ns.Core.State() == "rest" then L:RefreshPreview() end
+    PinSync((active and not ns.LeaveMap()) and 1 - L:Share() or 1) -- ((1.8.0) the drawn map's share while the imagery shows; 0: hidden)
+    if active and ns.Core and ns.Core.AtRest and ns.Core.AtRest() then L:RefreshPreview() end
     return active, active and backdrop, busy
 end
 
@@ -1228,7 +1358,10 @@ function L:Stats()
     for _ in pairs(seaQ) do s.sea = s.sea + 1 end
     s.seaRects = 0
     for _ in pairs(seaR) do s.seaRects = s.seaRects + 1 end
-    for _ in pairs(masks) do s.masksLive = s.masksLive + 1 end
+    for _ in pairs(mainPool.masks) do s.masksLive = s.masksLive + 1 end
+    for _, P in ipairs(placedPools) do
+        for _ in pairs(P.masks) do s.masksLive = s.masksLive + 1 end
+    end
     for i = 1, CL do
         local lev, nb, nc = levels[i], 0, 0
         for _ in pairs(lev.tex) do nb = nb + 1 end
@@ -1239,7 +1372,7 @@ function L:Stats()
     s.live = s.live + s.sea + s.seaRects
     return s
 end
-L.T = { levels = levels, masks = masks, seaQ = seaQ, seaR = seaR, view = view, cap = cap } -- (tests: read only, but the caps)
+L.T = { levels = levels, masks = mainPool.masks, placedPools = placedPools, seaQ = seaQ, seaR = seaR, view = view, cap = cap } -- (tests: read only, but the caps)
 function L:Holder() return holder, seaTex end
 function L:Grid(m) return Grids() and grids[m] end
 

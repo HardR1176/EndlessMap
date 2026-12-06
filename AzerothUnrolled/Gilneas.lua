@@ -612,13 +612,17 @@ local function Place(s, sx0, sy0, w, h)
         end
     end
     -- (1.3.1: the fog of war; review) only the explored pieces - the ones ShowSet shows next - follow the page: a hidden
-    -- piece costs nothing while the map moves, and is placed when it turns on (its placement older than the page's)
+    -- piece costs nothing while the map moves, and is placed when it turns on (its placement older than the page's) -
+    -- ((1.9.0-beta14) every piece while the unexplored button's slider reveals the unexplored ones: ShowSet shows them)
+    local reveal = ns.UnexploredShare ~= nil and ns.UnexploredShare() < 1
     for k, P in ipairs(s.pieces) do
-        if explored[k] and P.ver ~= s.ver then PlacePiece(s, k, P) end
+        if (explored[k] or reveal) and P.ver ~= s.ver then PlacePiece(s, k, P) end
     end
 end
 
--- Copy s shown at alpha a: the unexplored look while uOn (the mosaic), each explored area's piece. Only what changed.
+-- Copy s shown at alpha a: the unexplored look while uOn (the mosaic), each explored area's piece - ((1.9.0-beta14) and
+-- each unexplored area's at a x what the unexplored button's slider reveals (Options.lua unexplored: 1 - its share), as
+-- Render's zones (BuildPieces)). Only what changed.
 local function ShowSet(s, a, uOn)
     local same = s.a == a
     if s.uOn ~= uOn then
@@ -635,21 +639,25 @@ local function ShowSet(s, a, uOn)
     elseif uOn and not same then
         for _, t in ipairs(s.u) do t:SetAlpha(a) end
     end
+    local ga = a * (1 - (ns.UnexploredShare and ns.UnexploredShare() or 1))
     for k, P in ipairs(s.pieces) do
-        local on = explored[k] == true
+        local pa = explored[k] == true and a or ga
+        local on = pa > 0.002
         if s.on[k] ~= on then
             s.on[k] = on
             if on then P.mask:Show() else P.mask:Hide() end
             for _, t in ipairs(P.tex) do
                 if on then
-                    t:SetAlpha(a)
+                    t:SetAlpha(pa)
                     t:Show()
                 else
                     t:Hide()
                 end
             end
-        elseif on and not same then
-            for _, t in ipairs(P.tex) do t:SetAlpha(a) end
+            P.a = on and pa or nil
+        elseif on and P.a ~= pa then
+            for _, t in ipairs(P.tex) do t:SetAlpha(pa) end
+            P.a = pa
         end
     end
     s.a = a

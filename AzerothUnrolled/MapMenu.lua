@@ -37,6 +37,15 @@ the minimap imagery (MinimapLayer.lua).
     percent, the imagery on; at the foot the imagery off, its share as before the drag); a click on the button still
     switches between the two at once, the imagery back at its share. It goes once the cursor has left both (SL_HIDE), with
     the map, with the buttons. The hover text moves left of it.
+  * (1.9.0-beta14) The unexplored button, left of the imagery button - the author: "a way for the player to varry the
+    level of the transparency on not explored areas ... a new button with a slider, simalar to how our other one works, 1
+    slider for both non explored overlays". Its slider, as the blend's (one BuildSlider for both), sets the fog of war's
+    opacity over unexplored land (Options.lua unexplored, 0 - 100 percent) - the author on the first take: "the
+    transparency does not work for unexplored ... it isnt 100% at 100%"; then: at 0 "Reveal the real map", at 100 "Solid
+    dark grey fog". At its top the drawn map's unexplored areas as before (their art not drawn) and the imagery's under a
+    flat dark grey (MinimapLayer.lua FOG_GREY); at 40 the imagery's fog of 1.8; at its foot the unexplored areas' own art
+    drawn as if explored (Render.lua BuildPieces) and the imagery in full colour. A click clears the fog (0) or brings it
+    back at the share it had; its icon, a spyglass, greyed at 0. WoW Forever only (the mosaic and the imagery are).
   * Every item goes through ns.Options (Options.lua), quietly: the tick (the icon) is the answer. Nothing here is
     protected, nothing touches a Blizzard frame, GameTooltip stays untouched (the hover text is an addon frame, as
     Dungeon.lua's).
@@ -51,6 +60,10 @@ ns.MapMenu = M
 
 local TITLE = ns.TITLE or "Endless Map" -- (Options.lua)
 local SIZE = 32
+-- ((1.9.0-beta1) the no-writes view's level of the buttons, in the strata above the map's: over Questie's icons (2016 -
+-- ~2100) and our map pin and arrow (9440, 9450); at most 9499, as Blizzard's menu opens at its owner's level + 501 and a
+-- frame's level ends at 10000)
+local BUTTON_LEVEL = 9460
 local BESIDE_X, CORNER_X, BOTTOM_Y = -36, -3, 1 -- BOTTOMRIGHT offsets: left of the quest-log arrow / in the corner
 local CAVES_X = -2 -- (1.2.0) the caves button's right edge from the settings button's left: the gap left of the arrow
 -- (all six files are in this client: fileDataIDs 136467, 136430, 136477, 134269, 136248, 130924; the icons are the
@@ -61,11 +74,12 @@ local ART_RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
 local ART_GLOW = "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight"
 local ART_ICON = "Interface\\Icons\\INV_Misc_Map_01"
 local ART_CAVES = "Interface\\Icons\\Trade_Mining"
+local ART_UNEXPLORED = "Interface\\Icons\\INV_Misc_Spyglass_03" -- ((1.9.0-beta14) fileDataID 134442, in this client)
 local ART_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ART_TOGGLE = "Interface\\Minimap\\UI-Minimap-ZoomButton-Toggle" -- (1.3.0: the map-pin button's ActiveTexture, Blizzard_WorldMapTemplates.xml:49-55)
 
 -- The menu, top to bottom.
-local TOGGLES = { "enabled", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "imagery", "zoomReadout", "mapWindow", "mapFade" } -- (1.3.0: + bubbles, imagery; 1.7.0: + mapWindow; 1.8.2: + mapFade)
+local TOGGLES = { "enabled", "leaveMap", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "imagery", "zoomReadout", "mapWindow", "mapFade" } -- (1.3.0: + bubbles, imagery; 1.7.0: + mapWindow; 1.8.2: + mapFade; 1.9.0-beta1: + leaveMap)
 local ZOOM = { "zoomStep", "maxZoom", "flySpeed", "cityZoom", "caveZoom", "questZoom", "openZoom" } -- (1.6.0: + questZoom)
 
 local S = {} -- button, icon, caves, cavesIcon, layer, layerIcon, layerGlow, tip, tipText, dropdown (true: Blizzard's menu)
@@ -225,22 +239,23 @@ function M:SetLayerPicture(file, rgb, l, r, t, b)
     end
 end
 
--- (1.8.0) the slider's thumb, fill and number at the share now
-local SL_W, SL_H = 48, 170          -- the slider's panel
+-- (1.8.0) the sliders (BuildSlider below; (1.9.0-beta14) two - the imagery button's blend, the unexplored button's share)
+local SL_W, SL_H = 48, 170          -- a slider's panel
 local SL_TRACK, SL_TOP = 108, 36    -- its track's length, the track's top from the panel's top
 local SL_SHOW, SL_HIDE = 0.2, 0.4   -- seconds: the cursor on the button before it comes, off both before it goes
 local SL_WHEEL = 0.1                -- a notch of the wheel: 10 percent
-local function UpdateSlider()
-    local p = S.slider
-    if not p then return end
-    local v = Blend()
+-- slider sl's thumb, fill and number at its value now (sl.get: 0 .. 1)
+local function UpdateSlider(sl)
+    if not (sl and sl.panel) then return end
+    local v = sl.get()
     local y = v * SL_TRACK
-    S.sliderFill:SetHeight(math.max(1, y))
-    S.sliderFill:SetShown(y >= 1)
-    S.sliderThumb:ClearAllPoints()
-    S.sliderThumb:SetPoint("CENTER", S.sliderTrack, "BOTTOM", 0, y)
-    S.sliderValue:SetText(v <= 0 and "off" or ("%d%%"):format(math.floor(v * 100 + 0.5)))
+    sl.fill:SetHeight(math.max(1, y))
+    sl.fill:SetShown(y >= 1)
+    sl.thumb:ClearAllPoints()
+    sl.thumb:SetPoint("CENTER", sl.track, "BOTTOM", 0, y)
+    sl.value:SetText(sl.text(v))
 end
+local function Pct(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end
 
 -- The glow while the imagery is on, and the picture again (the other look changed).
 function M:UpdateLayer()
@@ -249,7 +264,68 @@ function M:UpdateLayer()
     local on = ImageryOn()
     if g:IsShown() ~= on then g:SetShown(on) end
     if ns.MinimapLayer then ns.MinimapLayer:RefreshPreview(true) end
-    UpdateSlider() -- (1.8.0)
+    UpdateSlider(S.blend) -- (1.8.0)
+end
+
+---------------------------------------------------------------------------
+-- (1.9.0-beta14) The unexplored button (see the header)
+---------------------------------------------------------------------------
+-- the fog's opacity now, 0 .. 1 (Options.lua unexplored)
+local function Unexplored()
+    local v = tonumber(ns.Options:Get("unexplored")) or 100
+    return math.max(0, math.min(1, v / 100))
+end
+
+-- (1.8.0) A share v: below 5 percent - the foot - the imagery off (its share kept); else that share, the imagery on.
+local function SetBlend(v)
+    local O = ns.Options
+    if not (O and ns.db) then return end
+    if v < 0.05 then
+        if ImageryOn() then O:Set("imagery", false, true) end
+    else
+        local pct = math.floor(v * 100 + 0.5)
+        if O:Get("imageryBlend") ~= pct then O:Set("imageryBlend", pct, true) end
+        if not ImageryOn() then O:Set("imagery", true, true) end
+    end
+end
+
+local function UnexploredTip()
+    local v = Unexplored()
+    if v <= 0 then return "Fog of war cleared - click to bring it back" end
+    if v >= 1 then return "Fog of war over unexplored land - click to clear it" end
+    return ("Fog of war at %s - click to clear it"):format(Pct(v))
+end
+
+-- a share v: that percentage (0 the foot)
+local function UnexploredTo(v)
+    local O = ns.Options
+    if not (O and ns.db) then return end
+    local pct = math.floor(math.max(0, math.min(1, v)) * 100 + 0.5)
+    if O:Get("unexplored") ~= pct then O:Set("unexplored", pct, true) end
+end
+
+-- the click: the fog cleared (its share kept), or back at the share it had
+local function ToggleUnexplored()
+    local db = ns.db
+    if not (ns.Options and db) then return end
+    local v = tonumber(ns.Options:Get("unexplored")) or 100
+    if v > 0 then
+        db.unexploredWas = v
+        UnexploredTo(0)
+    else
+        local was = tonumber(db.unexploredWas)
+        UnexploredTo((was and was > 0) and was / 100 or 1)
+    end
+end
+
+-- the icon greyed at 0, the slider at the share (Options.lua's apply, the button's own changes)
+function M:UpdateUnexplored()
+    local icon = S.unexploredIcon
+    if not (icon and ns.Options and ns.db) then return end
+    local on = Unexplored() > 0
+    icon:SetDesaturated(not on)
+    if on then icon:SetVertexColor(1, 1, 1) else icon:SetVertexColor(0.6, 0.6, 0.6) end
+    UpdateSlider(S.unexploredSlider)
 end
 
 ---------------------------------------------------------------------------
@@ -294,86 +370,82 @@ local function HideTip()
 end
 
 ---------------------------------------------------------------------------
--- (1.8.0) The blend slider (see the header)
+-- (1.8.0) The blend slider (see the header); ((1.9.0-beta14) any button's: BuildSlider takes what it sets - sl.get / sl.set
+-- 0 .. 1, sl.text the number, sl.tip its button's hover text, sl.start / sl.release a drag's start and end, sl.top /
+-- sl.foot the words at its ends, sl.rgb the fill's colour - the imagery button's blend and the unexplored button's share)
 ---------------------------------------------------------------------------
-local function SliderOpen() return S.slider ~= nil and S.slider:IsShown() end
-local function LayerTipShow()
-    if S.layer then ShowTip(S.layer, LayerTip(), SliderOpen() and S.slider or nil) end
+local function SliderOpen(sl) return sl ~= nil and sl.panel ~= nil and sl.panel:IsShown() end
+-- its button's hover text - left of the slider while that shows
+local function SliderTip(sl)
+    if sl and sl.owner then ShowTip(sl.owner, sl.tip(), SliderOpen(sl) and sl.panel or nil) end
 end
 
--- A share v: below 5 percent - the foot - the imagery off (its share kept); else that share, the imagery on.
-local function SetBlend(v)
-    local O = ns.Options
-    if not (O and ns.db) then return end
-    v = math.max(0, math.min(1, v))
-    if v < 0.05 then
-        if ImageryOn() then O:Set("imagery", false, true) end
-    else
-        local pct = math.floor(v * 100 + 0.5)
-        if O:Get("imageryBlend") ~= pct then O:Set("imageryBlend", pct, true) end
-        if not ImageryOn() then O:Set("imagery", true, true) end
-    end
-    UpdateSlider()
-    if S.tip and S.tip:IsShown() then LayerTipShow() end
+local function SliderSet(sl, v)
+    if not (ns.Options and ns.db) then return end
+    sl.set(math.max(0, math.min(1, v)))
+    UpdateSlider(sl)
+    if S.tip and S.tip:IsShown() then SliderTip(sl) end
 end
 
--- The share under the cursor on the track (nil: no track yet)
-local function SliderAtCursor()
-    local track = S.sliderTrack
+-- The value under the cursor on its track (nil: no track yet)
+local function SliderAtCursor(sl)
+    local track = sl.track
     local b, t = track:GetBottom(), track:GetTop()
     if not (b and t) or t <= b then return nil end
     local _, cy = GetCursorPosition()
     return (cy / track:GetEffectiveScale() - b) / (t - b)
 end
 
--- A drag ends: at the foot, the share as before it (the button's click brings the imagery back at it)
-local function SliderRelease()
-    if not S.sliderDrag then return end
-    local from = S.sliderDrag
-    S.sliderDrag = nil
-    if not ImageryOn() and type(from) == "number" and ns.Options:Get("imageryBlend") ~= from then
-        ns.Options:Set("imageryBlend", from, true)
-    end
-    UpdateSlider()
+-- A drag ends (sl.release: what the drag's start kept - the blend's share before it)
+local function SliderRelease(sl)
+    if not sl.drag then return end
+    local from = sl.drag
+    sl.drag = nil
+    if sl.release then sl.release(from) end
+    UpdateSlider(sl)
 end
 
 -- Each frame while the cursor is on the button or the slider, or the slider shows: it comes after SL_SHOW on the button,
 -- follows a drag, goes SL_HIDE after the cursor has left both
-local function SliderDrive()
-    local l, p = S.layer, S.slider
+local function SliderDrive(sl)
+    local l, p = sl.owner, sl.panel
     if not (l and p) then return end
     local now = GetTime()
-    if S.sliderDrag then
-        local v = SliderAtCursor()
-        if v and math.abs(v - (S.sliderLast or -1)) >= 0.005 then
-            S.sliderLast = v
-            SetBlend(v)
+    if sl.drag then
+        local v = SliderAtCursor(sl)
+        if v and math.abs(v - (sl.last or -1)) >= 0.005 then
+            sl.last = v
+            SliderSet(sl, v)
         end
     end
-    local over = S.sliderDrag or (l:IsVisible() and l:IsMouseOver()) or (p:IsShown() and p:IsMouseOver())
+    local over = sl.drag or (l:IsVisible() and l:IsMouseOver()) or (p:IsShown() and p:IsMouseOver())
     if over then
-        S.sliderOff = nil
-        S.sliderOver = S.sliderOver or now
-        if not p:IsShown() and l:IsVisible() and now - S.sliderOver >= SL_SHOW then
+        sl.off = nil
+        sl.over = sl.over or now
+        if not p:IsShown() and l:IsVisible() and now - sl.over >= SL_SHOW then
             p:Show()
-            UpdateSlider()
-            if S.tip and S.tip:IsShown() then LayerTipShow() end
+            UpdateSlider(sl)
+            if S.tip and S.tip:IsShown() then SliderTip(sl) end
         end
     else
-        S.sliderOver = nil
-        S.sliderOff = S.sliderOff or now
-        if p:IsShown() and now - S.sliderOff >= SL_HIDE then p:Hide() end
-        if not p:IsShown() then S.sliderDriver:Hide() end -- (till the cursor is on the button again)
+        sl.over = nil
+        sl.off = sl.off or now
+        if p:IsShown() and now - sl.off >= SL_HIDE then p:Hide() end
+        if not p:IsShown() then sl.driver:Hide() end -- (till the cursor is on the button again)
     end
 end
 
-local function BuildSlider(map, l)
+-- The slider above button l (spec: see the section's head); the cursor resting on l brings it, the wheel over l sets
+-- it as over the slider. Returns sl.
+local function BuildSlider(map, l, sl)
+    sl.owner = l
     local p = CreateFrame("Frame", nil, map)
     p:SetSize(SL_W, SL_H)
     p:SetPoint("BOTTOM", l, "TOP", 0, 2)
     if p.SetFrameStrata then p:SetFrameStrata("HIGH") end
     if p.SetFixedFrameStrata then p:SetFixedFrameStrata(true) end
     p:SetFrameLevel(l:GetFrameLevel() + 5)
+    if ns.NoWrites then ns.NoWrites.Lift(p, BUTTON_LEVEL + 5) end -- (over its button there too)
     p:EnableMouse(true)
     p:EnableMouseWheel(true)
     -- (the hover text's look)
@@ -392,12 +464,12 @@ local function BuildSlider(map, l)
     end
     local top = Text(1, 0.82, 0)
     top:SetPoint("TOP", p, "TOP", 0, -6)
-    top:SetText("Imagery")
+    top:SetText(sl.top)
     local val = Text(1, 1, 1)
     val:SetPoint("TOP", top, "BOTTOM", 0, -3)
     local foot = Text(1, 0.82, 0)
     foot:SetPoint("BOTTOM", p, "BOTTOM", 0, 7)
-    foot:SetText("Drawn")
+    foot:SetText(sl.foot)
     local track = p:CreateTexture(nil, "ARTWORK")
     track:SetSize(6, SL_TRACK)
     track:SetPoint("TOP", p, "TOP", 0, -SL_TOP)
@@ -405,7 +477,7 @@ local function BuildSlider(map, l)
     local fill = p:CreateTexture(nil, "ARTWORK", nil, 1)
     fill:SetWidth(6)
     fill:SetPoint("BOTTOM", track, "BOTTOM", 0, 0)
-    fill:SetColorTexture(0.52, 0.74, 0.42, 1) -- (the imagery's share: terrain green)
+    fill:SetColorTexture(sl.rgb[1], sl.rgb[2], sl.rgb[3], 1)
     local thumb = p:CreateTexture(nil, "OVERLAY", nil, 1)
     thumb:SetSize(24, 10)
     thumb:SetColorTexture(0.09, 0.07, 0.04, 1)
@@ -413,34 +485,49 @@ local function BuildSlider(map, l)
     knob:SetPoint("TOPLEFT", thumb, "TOPLEFT", 1, -1)
     knob:SetPoint("BOTTOMRIGHT", thumb, "BOTTOMRIGHT", -1, 1)
     knob:SetColorTexture(1, 0.82, 0.25, 1)
-    S.slider, S.sliderTrack, S.sliderFill, S.sliderThumb, S.sliderValue = p, track, fill, thumb, val
+    sl.panel, sl.track, sl.fill, sl.thumb, sl.value = p, track, fill, thumb, val
 
     p:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
-        S.sliderDrag = tonumber(ns.Options:Get("imageryBlend")) or 100
-        S.sliderLast = nil
-        S.sliderDriver:Show()
-        local v = SliderAtCursor()
+        sl.drag = (sl.start and sl.start()) or true
+        sl.last = nil
+        sl.driver:Show()
+        local v = SliderAtCursor(sl)
         if v then
-            S.sliderLast = v
-            SetBlend(v)
+            sl.last = v
+            SliderSet(sl, v)
         end
     end)
-    p:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then SliderRelease() end end)
-    p:SetScript("OnMouseWheel", function(_, delta) SetBlend(Blend() + delta * SL_WHEEL) end)
-    p:SetScript("OnHide", SliderRelease)
+    p:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then SliderRelease(sl) end end)
+    p:SetScript("OnMouseWheel", function(_, delta) SliderSet(sl, sl.get() + delta * SL_WHEEL) end)
+    p:SetScript("OnHide", function() SliderRelease(sl) end)
     p:Hide()
 
     local d = CreateFrame("Frame", nil, map)
-    d:SetScript("OnUpdate", SliderDrive)
+    d:SetScript("OnUpdate", function() SliderDrive(sl) end)
     d:Hide()
-    S.sliderDriver = d
-    -- (the map closed: the slider with it - not back by itself at the next opening)
-    map:HookScript("OnHide", function()
-        p:Hide()
-        d:Hide()
-        S.sliderOver, S.sliderOff = nil, nil
+    sl.driver = d
+    -- (the map closed: the sliders with it - not back by themselves at the next opening; one hook of the map for them all)
+    S.sliders = S.sliders or {}
+    S.sliders[#S.sliders + 1] = sl
+    if #S.sliders == 1 then
+        map:HookScript("OnHide", function()
+            for _, x in ipairs(S.sliders) do
+                x.panel:Hide()
+                x.driver:Hide()
+                x.over, x.off = nil, nil
+            end
+        end)
+    end
+    -- its button: the hover text, the slider coming; the wheel
+    l:SetScript("OnEnter", function()
+        SliderTip(sl)
+        sl.off = nil
+        d:Show()
     end)
+    l:EnableMouseWheel(true)
+    l:SetScript("OnMouseWheel", function(_, delta) SliderSet(sl, sl.get() + delta * SL_WHEEL) end)
+    return sl
 end
 
 ---------------------------------------------------------------------------
@@ -517,6 +604,9 @@ local function Build()
     end
     S.button = b
     S.icon = Dress(b, ART_ICON, function() return TITLE .. " - settings" end)
+    -- ((1.9.0-beta1) the no-writes view: the buttons over other add-ons' icons - NoWrites.lua THE STRATA; their level
+    -- above Questie's fixed ones, which a press there would otherwise reach first; the old way: as they were)
+    if ns.NoWrites then ns.NoWrites.Lift(b, BUTTON_LEVEL) end
 
     if S.dropdown then
         if b.SetMenuAnchor and AnchorUtil and AnchorUtil.CreateAnchor then
@@ -537,6 +627,7 @@ local function Build()
     local c = CreateFrame("Button", nil, map)
     S.caves = c
     S.cavesIcon = Dress(c, ART_CAVES, CavesTip)
+    if ns.NoWrites then ns.NoWrites.Lift(c, BUTTON_LEVEL) end
     c:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", CAVES_X, 0)
     c:SetScript("OnClick", function()
         ToggleCaves()
@@ -549,6 +640,7 @@ local function Build()
     local l = CreateFrame("Button", nil, map)
     S.layer = l
     S.layerIcon = Dress(l, ART_ICON, LayerTip)
+    if ns.NoWrites then ns.NoWrites.Lift(l, BUTTON_LEVEL) end
     l:SetPoint("BOTTOMRIGHT", c, "BOTTOMLEFT", CAVES_X, 0)
     local g = l:CreateTexture(nil, "OVERLAY", nil, 2)
     g:SetTexture(ART_TOGGLE)
@@ -558,20 +650,39 @@ local function Build()
     g:Hide()
     S.layerGlow = g
     -- (1.8.0) the blend slider above it: the cursor resting on the button brings it, the wheel over the button sets the
-    -- share as over the slider, a click still switches the two looks at once
-    BuildSlider(map, l)
-    l:SetScript("OnEnter", function()
-        LayerTipShow()
-        S.sliderOff = nil
-        S.sliderDriver:Show()
-    end)
-    l:EnableMouseWheel(true)
-    l:SetScript("OnMouseWheel", function(_, delta) SetBlend(Blend() + delta * SL_WHEEL) end)
+    -- share as over the slider, a click still switches the two looks at once; a drag to the foot: the imagery off, its share
+    -- as before the drag (the button's click brings the imagery back at it)
+    S.blend = BuildSlider(map, l, { top = "Imagery", foot = "Drawn", rgb = { 0.52, 0.74, 0.42 }, -- (terrain green)
+        get = Blend, set = SetBlend, tip = LayerTip,
+        text = function(v) return v <= 0 and "off" or Pct(v) end,
+        start = function() return tonumber(ns.Options:Get("imageryBlend")) or 100 end,
+        release = function(from)
+            if not ImageryOn() and type(from) == "number" and ns.Options:Get("imageryBlend") ~= from then
+                ns.Options:Set("imageryBlend", from, true)
+            end
+        end })
     l:SetScript("OnClick", function()
         ns.Options:Toggle("imagery", true)
-        UpdateSlider()
-        LayerTipShow()
+        UpdateSlider(S.blend)
+        SliderTip(S.blend)
     end)
+    -- (tests, M:BlendSlider)
+    S.slider, S.sliderTrack, S.sliderThumb, S.sliderValue, S.sliderDriver = S.blend.panel, S.blend.track, S.blend.thumb, S.blend.value, S.blend.driver
+
+    -- ((1.9.0-beta14) the unexplored button, left of the imagery button, its slider above it)
+    local u = CreateFrame("Button", nil, map)
+    S.unexplored = u
+    S.unexploredIcon = Dress(u, ART_UNEXPLORED, UnexploredTip)
+    if ns.NoWrites then ns.NoWrites.Lift(u, BUTTON_LEVEL) end
+    u:SetPoint("BOTTOMRIGHT", l, "BOTTOMLEFT", CAVES_X, 0)
+    S.unexploredSlider = BuildSlider(map, u, { top = "Fog", foot = "Clear", rgb = { 0.72, 0.64, 0.5 }, -- (parchment)
+        get = Unexplored, set = UnexploredTo, tip = UnexploredTip, text = Pct })
+    u:SetScript("OnClick", function()
+        ToggleUnexplored()
+        M:UpdateUnexplored()
+        SliderTip(S.unexploredSlider)
+    end)
+    M:UpdateUnexplored()
 
     -- The quest-log arrow comes and goes with the map's display state (QuestLogOwnerMixin:SetDisplayState).
     if map.SetDisplayState then hooksecurefunc(map, "SetDisplayState", Place) end
@@ -582,7 +693,7 @@ end
 -- The setting -> the buttons (Options.lua calls this after /unroll button and after a reset).
 function M:Apply()
     Build()
-    local b, c, l = S.button, S.caves, S.layer
+    local b, c, l, u = S.button, S.caves, S.layer, S.unexplored
     if not b then return end
     -- ((1.6.4) the Gamepad UI on: the map is the game's - Core.lua standby; its controller cursor would land on them)
     if ns.db.mapButton ~= false and not (ns.Standby and ns.Standby()) then
@@ -590,14 +701,22 @@ function M:Apply()
         b:Show()
         c:SetShown(ns.FLAVOR ~= "retail" or ns.RetailCaves ~= nil) -- (1.4.0: no caves on retail; 1.4.0-beta3: RetailCaves.lua's)
         l:SetShown(ns.MinimapLayer ~= nil and ns.MinimapLayer:Supported()) -- (1.3.0: WoW Forever only)
+        -- ((1.9.0-beta14) WoW Forever only, as the imagery and the mosaic; left of the imagery button, or of the caves button
+        -- where that one is not)
+        u:ClearAllPoints()
+        u:SetPoint("BOTTOMRIGHT", l:IsShown() and l or c, "BOTTOMLEFT", CAVES_X, 0)
+        u:SetShown(ns.FLAVOR == "forever")
     else
         -- (an open menu closes by itself: Blizzard's menu follows its owner, Menu.lua:2504-2510)
         b:Hide()
         c:Hide()
         l:Hide()
+        u:Hide()
     end
     if S.slider and not l:IsShown() then S.slider:Hide() end -- ((1.8.0) the blend slider goes with its button)
+    if S.unexploredSlider and not u:IsShown() then S.unexploredSlider.panel:Hide() end
     M:UpdateLayer()
+    M:UpdateUnexplored()
 end
 
 function M:Button() return S.button end
@@ -606,6 +725,13 @@ function M:LayerButton() return S.layer, S.layerIcon, S.layerGlow end -- (1.3.0)
 -- (1.8.0, tests) the blend slider: its panel, track, thumb, number, and the frame that drives it
 function M:BlendSlider() return S.slider, S.sliderTrack, S.sliderThumb, S.sliderValue, S.sliderDriver end
 function M:UsesBlizzardMenu() return S.dropdown == true end
+-- ((1.9.0-beta14, tests) the unexplored button, its icon, its slider: panel, track, thumb, number, driver)
+function M:UnexploredButton() return S.unexplored, S.unexploredIcon end
+function M:UnexploredSlider()
+    local sl = S.unexploredSlider
+    if not sl then return end
+    return sl.panel, sl.track, sl.thumb, sl.value, sl.driver
+end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")

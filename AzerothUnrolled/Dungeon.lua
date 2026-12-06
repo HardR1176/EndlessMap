@@ -173,6 +173,9 @@ end
 -- A portal icon's dungeon / wing (localized where the game has the name).
 local function PortalName(p)
     if p.lfg and p.lfg > 0 then return WingName({ p.n, p.lfg }) end
+    -- (1.9.0) a wing without an LFGDungeons row (the Scarlet Monastery's four): "<dungeon> - <the floor it opens>"
+    local f = p.wing and ns.DUNGEON_MAPS[p.m] and ns.DUNGEON_MAPS[p.m].f[p.f]
+    if f then return DungeonName(p.m) .. " - " .. FloorName(f) end
     return DungeonName(p.m)
 end
 
@@ -390,8 +393,8 @@ end
 
 -- A world entrance with several dungeons behind it (ns.DUNGEON_HUBS): its
 -- entrance map's levels, opening on the hub's fixed default level. Dungeons
--- no portal icon leads to yet (Scarlet Monastery's wings) are added as floors,
--- so the dropdown still reaches them.
+-- no portal icon leads to yet are added as floors, so the dropdown still reaches
+-- them (the Scarlet Monastery's wings until 1.9.0 gave them their doors).
 local function HubBook(key)
     local hub = ns.DUNGEON_HUBS and ns.DUNGEON_HUBS[key]
     if not (hub and hub.levels and ns.DUNGEON_CAVES) then return end
@@ -833,6 +836,21 @@ end
 
 local function PaintIcon(ic)
     local st = ns.Labels and ns.Labels.STYLE and ns.Labels.STYLE[ic.kind]
+    -- ((1.9.0-beta20) the game's icon of its kind, as the world map's entrances (Labels.EntrancePic): its own colours,
+    -- no rim, grown when hovered)
+    ic.pic = ns.Labels and ns.Labels.EntrancePic and ns.Labels.EntrancePic(ic.kind)
+    if ic.pic then
+        if ic.picAtlas ~= ic.pic.atlas then
+            ic.fill:SetAtlas(ic.pic.atlas)
+            if ic.fill.SetRotation then ic.fill:SetRotation(0) end
+            ic.fill:SetVertexColor(1, 1, 1)
+            ic.picAtlas = ic.pic.atlas
+        end
+        ic.rim:Hide()
+        ic.size = nil
+        D.iconsDirty = true
+        return
+    end
     if ic == D.hotIcon then
         ic.fill:SetVertexColor(1, 1, 1)
     elseif st then
@@ -855,9 +873,14 @@ local function PlaceIcons()
         local on = InArea(px, py)
         if on then
             local size = ICON_SIZE[ic.kind] * k * (ic == D.hotIcon and ICON_GROW or 1)
+            if ic.pic then size = k * (ic == D.hotIcon and ICON_GROW or 1) end -- ((1.9.0-beta20) its picture's own size, scaled)
             if ic.size ~= size then
-                ic.fill:SetSize(size, size)
-                ic.rim:SetSize(size + 4, size + 4)
+                if ic.pic then
+                    ic.fill:SetSize(ic.pic.w * size, ic.pic.h * size)
+                else
+                    ic.fill:SetSize(size, size)
+                    ic.rim:SetSize(size + 4, size + 4)
+                end
                 ic.size = size
             end
             if ic.x ~= px or ic.y ~= py then
@@ -868,7 +891,7 @@ local function PlaceIcons()
         end
         if on ~= ic.on then
             ic.on = on
-            ic.rim:SetShown(on)
+            ic.rim:SetShown(on and not ic.pic)
             ic.fill:SetShown(on)
         end
     end
@@ -1825,7 +1848,11 @@ function Dungeon:Exit(how)
     GiveCanvas()
     -- (the camera was switched off once the view had faded in; while still
     -- fading in, or after a map change someone made, it's already running)
-    if ns.Core and WorldMapFrame:IsShown() and ns.Core.State() == "off" then ns.Core.ResyncFromReal() end
+    -- ((1.9.0-beta1) the no-writes view: our view back as it was before this one (Core.Resume) - never the game's view,
+    -- which never followed ours)
+    if ns.Core and WorldMapFrame:IsShown() and ns.Core.State() == "off" then
+        if ns.LeaveMap and ns.LeaveMap() then ns.Core.Resume() else ns.Core.ResyncFromReal() end
+    end
     local a0 = D.dv:GetAlpha()
     if how == "instant" or not D.dv:IsVisible() or a0 <= 0.01 then
         HideView()
@@ -1923,8 +1950,9 @@ local function ArtItem(def, level)
 end
 
 local function IconUnderCursor()
-    if not Available() or D.active or not ns.Labels or not ns.Core or ns.Core.State() ~= "rest" then return end
-    if IsControlKeyDown and IsControlKeyDown() then return end -- (Ctrl-click: Blizzard's waypoint pin)
+    -- ((1.9.0-beta1) AtRest: the old way's rest or the no-writes view's - Core.lua)
+    if not Available() or D.active or not ns.Labels or not ns.Core or not ns.Core.AtRest() then return end
+    if IsControlKeyDown and IsControlKeyDown() then return end -- (Ctrl-click: Blizzard's waypoint pin; (1.9.0-beta1) ours)
     local x, y = ContainerCursor()
     local it = ns.Labels:HitTest(x, y)
     if it and it.portal then
@@ -1948,22 +1976,34 @@ local function SetHot(it)
     if it then ShowTip(ns.Doors and ns.Doors:Tip(it, EntranceTip) or EntranceTip(it)) else HideTip() end
 end
 
+-- The mouse on the map: on Blizzard's bare canvas - ((1.9.0-beta1) in the no-writes view on our catcher, Core.MouseOnView:
+-- the canvas lies hidden under it and never has the mouse)
+local function MapHasMouse()
+    if ns.LeaveMap and ns.LeaveMap() then return ns.Core ~= nil and ns.Core.MouseOnView() end
+    local c = WorldMapFrame.ScrollContainer
+    return c.IsMouseMotionFocus ~= nil and c:IsMouseMotionFocus()
+end
+
 -- Blizzard asks cursor handlers while the canvas (or a pin) has the mouse
 -- (Blizzard_MapCanvas.lua ProcessCursorHandlers), like the waypoint's. Only
 -- the bare canvas counts: a pin over an icon takes the click itself.
 local function CursorHandler()
-    local c = WorldMapFrame.ScrollContainer
-    local it = c.IsMouseMotionFocus and c:IsMouseMotionFocus() and IconUnderCursor() or nil
+    local it = MapHasMouse() and IconUnderCursor() or nil
     SetHot(it)
     if it and not it.noClick then return "INTERACT_CURSOR" end
+end
+-- ((1.9.0-beta1) the no-writes view: no cursor handler in the game's map's registry (a write - docs/no-writes-view.md C1);
+-- the same asked every frame the map shows by NoWrites.lua's watcher, which sets the cursor it answers)
+function Dungeon:HoverView()
+    if not D.built then return nil end
+    return CursorHandler()
 end
 
 -- While an icon is lit: the tooltip follows the cursor; unlight it once the
 -- cursor leaves it (the cursor handler isn't asked then).
 local function HoverUpdate()
     local it = D.hot
-    local c = WorldMapFrame.ScrollContainer
-    if it and WorldMapFrame:IsShown() and c.IsMouseMotionFocus and c:IsMouseMotionFocus() and IconUnderCursor() == it then
+    if it and WorldMapFrame:IsShown() and MapHasMouse() and IconUnderCursor() == it then
         MoveTip()
         return
     end
@@ -2253,7 +2293,11 @@ function Dungeon:Setup()
     hooksecurefunc(WorldMapFrame, "OnMapChanged", function() Dungeon:OnMapChanged() end)
     WorldMapFrame:HookScript("OnShow", function() Dungeon:OnMapShown() end)
     WorldMapFrame:HookScript("OnHide", function() Dungeon:OnMapHidden() end)
-    if WorldMapFrame.AddCursorHandler then WorldMapFrame:AddCursorHandler(CursorHandler, 100) end
+    -- ((1.9.0-beta1) the old way's alone: registered once it may write the map - Util.lua WhenMapWritable; the no-writes
+    -- view asks Dungeon:HoverView itself)
+    if WorldMapFrame.AddCursorHandler then
+        ns.WhenMapWritable(function() WorldMapFrame:AddCursorHandler(CursorHandler, 100) end)
+    end
 
     events = CreateFrame("Frame")
     for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "NEW_WMO_CHUNK" }) do
