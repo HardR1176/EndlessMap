@@ -28,6 +28,12 @@ switched by the two buttons in its bottom bar - never a second window:
     none); the map menu's "What's new", the Settings page's button and /unroll news open it any time. "Show what's new
     after an update" (the setting newsAfterUpdate) in its bottom bar. It closes with the map it opened with, its X, or
     Escape.
+  * (1.9.1-beta5, WoW Forever) THE NEW ADD-ON: at the top of What's new, a banner in a gold frame that pulses - the
+    author, 2026-12-06: "we need a very visable alart that we have made a new addon, with a way for users to copy the URL
+    in our update pannel. needs to be obvious" - for Chat Spam Reporter (CurseForge project 1854942, WoW Forever only):
+    its icon, its name, a line on what it does, and its page's link in its own box with "Copy link", as Endless Map's own.
+    Every player sees it the first time the map opens after the update (the window opens by itself then). Not on retail
+    or Classic Era: that add-on is WoW Forever's.
   * REPORT A BUG: the steps, as text to read; the report alone in its own box with "Copy report" - the add-on's version,
     folder and TOC, the game's version, build, interface and language, where the player and the map are, the settings
     changed from their defaults, the add-ons loaded, and this add-on's own Lua errors of the session (each message, how
@@ -54,12 +60,17 @@ if ns.inert then return end -- (1.3.1: another copy of the add-on runs - OneCopy
 local S = {}
 ns.Share = S
 S.URL = "https://www.curseforge.com/wow/addons/endless-map" -- (CurseForge project 1725335)
+S.PROMO = { name = "Chat Spam Reporter", url = "https://www.curseforge.com/wow/addons/chat-spam-reporter", -- (CurseForge 1854942)
+    icon = "Interface\\Icons\\INV_Misc_Note_02", -- (its own icon: its TOC's IconTexture)
+    text = "From the maker of Endless Map, for WoW Forever: it catches gold sellers and chat spam, and walks you through reporting each one with Blizzard's own report window." }
 S.BUGS = "https://github.com/HardR1176/EndlessMap/issues/new?template=bug_report.yml" -- (1.6.1-beta3: the bug form; (1.9.0) the account renamed from rhadlock, 2026-11-29)
 local ERR_KEEP = 5      -- (the errors a report lists: the last ones, each once with its count)
 local STACK_LINES = 6   -- (and a few lines of where each happened)
 local ADDONS_MAX = 40   -- (the add-ons it names; the rest counted)
 local NEWS_RECENT = 3   -- (the window opened by hand: the newest versions' changes)
-local W, H = 560, 560   -- (the window)
+local PROMO_ON = ns.FLAVOR == "forever" -- ((1.9.1-beta5) the new add-on's banner: WoW Forever's)
+local PROMO_H = 136     -- (its height)
+local W, H = 560, PROMO_ON and 560 + PROMO_H or 560 -- (the window: taller by the banner, the changes keep their room)
 
 local function Plain(v, kind) return type(v) == kind and not (issecretvalue and issecretvalue(v)) end
 local function Call(fn, ...)
@@ -293,12 +304,71 @@ local function ShowView(view)
     f:SetTitle(("Endless Map %s - %s"):format(tostring(Version() or ""), view == "news" and "what's new" or "report a bug"))
 end
 
+-- ((1.9.1-beta5) the new add-on's banner at the top of What's new: a dark panel in a gold frame that pulses, its icon, a
+-- "NEW ADD-ON" line, its name, what it does, its link in its own box with "Copy link" - the header: THE NEW ADD-ON)
+local PULSE = 1.6 -- (seconds of one pulse of the frame)
+local function PromoBanner(v)
+    local P = S.PROMO
+    local ad = CreateFrame("Frame", nil, v)
+    ad:SetPoint("TOPLEFT", v, "TOPLEFT", 4, -4)
+    ad:SetPoint("TOPRIGHT", v, "TOPRIGHT", -4, -4)
+    ad:SetHeight(PROMO_H - 6)
+    local bg = ad:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(ad)
+    bg:SetColorTexture(0.10, 0.06, 0.02, 0.95)
+    -- (the gold frame: four edges, pulsing)
+    ad.edges = {}
+    local function Edge(a1, a2, w, h)
+        local t = ad:CreateTexture(nil, "BORDER")
+        t:SetColorTexture(1, 0.82, 0, 1)
+        t:SetPoint(a1, ad, a1)
+        t:SetPoint(a2, ad, a2)
+        if w then t:SetWidth(w) else t:SetHeight(h) end
+        ad.edges[#ad.edges + 1] = t
+    end
+    Edge("TOPLEFT", "TOPRIGHT", nil, 3)
+    Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 3)
+    Edge("TOPLEFT", "BOTTOMLEFT", 3, nil)
+    Edge("TOPRIGHT", "BOTTOMRIGHT", 3, nil)
+    ad.t = 0
+    ad:SetScript("OnUpdate", function(self, elapsed)
+        self.t = (self.t + (elapsed or 0)) % PULSE
+        local a = 0.55 + 0.45 * (0.5 + 0.5 * math.cos(self.t / PULSE * 2 * math.pi))
+        for _, e in ipairs(self.edges) do e:SetAlpha(a) end
+    end)
+    local icon = ad:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(48, 48)
+    icon:SetPoint("TOPLEFT", ad, "TOPLEFT", 12, -12)
+    icon:SetTexture(P.icon)
+    ad.icon = icon
+    ad.tag = Label(ad, "GameFontNormalSmall", "|cff40ff40NEW ADD-ON|r")
+    ad.tag:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, 2)
+    ad.name = Label(ad, "GameFontNormalLarge", P.name)
+    ad.name:SetPoint("TOPLEFT", ad.tag, "BOTTOMLEFT", 0, -2)
+    ad.text = Label(ad, "GameFontHighlightSmall", P.text)
+    ad.text:SetPoint("TOPLEFT", ad.name, "BOTTOMLEFT", 0, -4)
+    ad.text:SetPoint("RIGHT", ad, "RIGHT", -12, 0)
+    ad.link = LinkBox(ad, W - 240)
+    ad.link:SetPoint("BOTTOMLEFT", ad, "BOTTOMLEFT", 80, 26)
+    ad.copy = Button(ad, "Copy link", 100, function() Copy(ad.link) end)
+    ad.copy:SetPoint("LEFT", ad.link, "RIGHT", 10, 0)
+    ad.status = Label(ad, "GameFontHighlightSmall")
+    ad.status:SetPoint("BOTTOMLEFT", ad, "BOTTOMLEFT", 76, 8)
+    ad.link.status, ad.link.done = ad.status, "Copied - paste it in your browser."
+    return ad
+end
+
 local function NewsView(f)
     local v = CreateFrame("Frame", nil, f.Inset)
     v:SetAllPoints(f.Inset)
+    local top = 0
+    if PROMO_ON then
+        v.promo = PromoBanner(v)
+        top = PROMO_H
+    end
     -- (the changes on the quest log's parchment, in the game's quest font)
     local bg = v:CreateTexture(nil, "BACKGROUND")
-    bg:SetPoint("TOPLEFT", v, "TOPLEFT", 3, -3)
+    bg:SetPoint("TOPLEFT", v, "TOPLEFT", 3, -3 - top)
     bg:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -3, 100)
     if C_Texture and C_Texture.GetAtlasInfo and Call(C_Texture.GetAtlasInfo, "QuestBG-Parchment") then
         bg:SetAtlas("QuestBG-Parchment")
@@ -306,7 +376,7 @@ local function NewsView(f)
         bg:SetTexture("Interface\\QuestFrame\\QuestBG")
     end
     local scroll = CreateFrame("ScrollFrame", nil, v, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", v, "TOPLEFT", 12, -10)
+    scroll:SetPoint("TOPLEFT", v, "TOPLEFT", 12, -10 - top)
     scroll:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -30, 106)
     local child = CreateFrame("Frame", nil, scroll)
     child:SetSize(W - 70, 10)
@@ -400,6 +470,7 @@ local function Win()
     f.bNews = Button(f, "What's new", 110, function() S:ShowNews(false) end)
     f.bNews:SetPoint("RIGHT", f.bReport, "LEFT", -4, 0)
     f:HookScript("OnHide", function() -- (hooked: the template's own scripts stay)
+        if f.news.promo then f.news.promo.link:ClearFocus() end
         f.news.link:ClearFocus()
         f.report.link:ClearFocus()
         f.report.text:ClearFocus()
@@ -447,6 +518,13 @@ function S:ShowNews(auto)
     v.link:SetText(S.URL)
     v.link:SetCursorPosition(0)
     v.status:SetText("Endless Map's page: copy the link and share it wherever you like.")
+    local ad = v.promo
+    if ad then
+        ad.link.keep = S.PROMO.url
+        ad.link:SetText(S.PROMO.url)
+        ad.link:SetCursorPosition(0)
+        ad.status:SetText(("Its page on CurseForge - Copy link, then %s."):format(CopyKeys()))
+    end
     ShowView("news")
     Open(f)
     if ns.db and Version() then ns.db.seenVersion = Version() end

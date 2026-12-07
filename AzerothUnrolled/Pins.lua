@@ -204,6 +204,12 @@ end
 -- entrances below, its points of interest and quest hubs at it. In the no-writes view these are drawn over the icon layer
 -- (Labels.lua SetUpper, NoWrites.lua MarkLayer) and take the mouse there (THE MOUSE, Place); the old way unchanged.)
 local OVER_ICONS = { quest = true, waypoint = true, bonus = true, world = true, offer = true, event = true }
+-- ((1.9.1-beta3) the kinds that never give way to another add-on's icon on them (Labels.lua, IconHost.lua IH.Covers): the
+-- quests in your log - their round button - and the tracked quest's waypoint, drawn over that icon as the game's map draws
+-- them. 1.9.0-beta13 had every marker here give way (the author then, of our quest "?" and Questie's on one spot:
+-- "questie"); the author on 1.9.1-beta1, a quest of the log shown as Questie's "?" alone: "the icon is wrong, should be
+-- the bubble icon for quests you ahve accepted" - the game's own look, as the old way shows it)
+local KEEP_OVER = { quest = true, waypoint = true }
 
 -- (the item, or nil; quest: (1.4.0-beta11) its icon alone - no name printed -, drawn whatever lies there)
 local function Upsert(e, M, seen, key, px, py, text, kind, style, pic, info, quest)
@@ -232,6 +238,7 @@ local function Upsert(e, M, seen, key, px, py, text, kind, style, pic, info, que
         if it.fs or it.dot then Labels:Reset(it) end
         it.upper = over
     end
+    it.keepOver = (info and KEEP_OVER[info.kind]) or nil
     Band(it)
     seen[key] = true
     return it

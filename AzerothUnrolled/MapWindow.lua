@@ -91,9 +91,14 @@ function W:Supported()
 end
 
 local function Standby() return ns.Standby ~= nil and ns.Standby() end
+-- ((1.9.1-beta5) the setting leaveMap on with the add-on off: the game's map may not be fitted to a size of ours (that fit
+-- is a write into it - Fit), and its canvas lies fitted to the game's own size (the no-writes view never fits it - Fit): so
+-- no size of ours then - the game's (GiveBack, frame calls only). The review of 1.9.1-beta4: Fit asked ns.LeaveMap(), which
+-- needs the add-on on, so /unroll off with a saved size ran the game's OnFrameSizeChanged from our code at each opening.)
+local function Fittable() return ns.MapWritable() or (ns.LeaveMap ~= nil and ns.LeaveMap()) end
 local function Allowed()
     local db = ns.db
-    return built and db ~= nil and db.mapWindow ~= false and not Standby()
+    return built and db ~= nil and db.mapWindow ~= false and not Standby() and Fittable()
 end
 local function Windowed()
     local f = WorldMapFrame
@@ -182,8 +187,9 @@ local function Fit()
     -- into it (docs/no-writes-view.md C1); its canvas lies hidden under ours. Our view alone fits the new size (Core.Refit);
     -- the frame's size and place stay the add-on's calls, C-side (C2). The game fits its canvas at its own next size or
     -- map switch, and Core.lua reads its view by its own zoom levels meanwhile (ReadRealView).)
-    if ns.LeaveMap and ns.LeaveMap() then
-        if core and core.Refit then core.Refit() end
+    -- ((1.9.1-beta5) the setting alone decides, as ns.MapWritable says - the add-on on or off: Allowed, above)
+    if not ns.MapWritable() then
+        if ns.LeaveMap and ns.LeaveMap() and core and core.Refit then core.Refit() end
         return
     end
     if core and core.Touch then core.Touch() end

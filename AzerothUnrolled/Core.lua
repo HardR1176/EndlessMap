@@ -153,6 +153,9 @@ local hideGen = 0
 -- off: the add-on stood aside)
 local questBack
 local changeFrom = {}
+-- ((1.9.1-beta2) the no-writes view: quest.Centre) quest.shown, the quest whose details the view flew to ({ q, map } - closed: none);
+-- quest.aim, that flight's start (at its GetTime(), map the quest's map) - the switch it comes with leaves it flying
+local quest = {}
 -- Live motion: Blizzard's canvas (and its pins) follows the camera while
 -- moving. live = it is in sync this frame; liveS/P/Q = the view we gave it;
 -- liveT = GetTime() of the last sync; livePrefID/T = a better map waiting
@@ -2277,6 +2280,11 @@ local function OnMapChanged()
     local from = (state == "fly" and fly) and fly.target or cam
     changeFrom.at, changeFrom.id, changeFrom.off = GetTime(), WorldMapFrame:GetMapID(), state == "off"
     changeFrom.x, changeFrom.y, changeFrom.vw = from.x, from.y, from.vw
+    -- ((1.9.1-beta2) the no-writes view: a quest's details opening on this map flew to the quest just now - quest.Centre: in
+    -- Blizzard's own switch, before this hook hears of it (QuestMapFrame_ShowQuestDetails runs again inside it). That
+    -- flight stays: the switch's own would end on the whole map, and the map just shown would stop it)
+    local qa = quest.aim
+    if qa and qa.at == GetTime() and qa.map == target.map.id and state == "fly" then return end
     if state == "off" or justShown then
         if state == "off" and not justShown and doorReturn and BackFromDoor(target.map.id) then return end
         cam.x, cam.y, cam.vw = target.x, target.y, target.vw
@@ -2296,7 +2304,9 @@ local function OnMapChanged()
     vel.x, vel.y, anchor, restAim = 0, 0, nil, nil
     depthCity = nil -- (the landing decides again, see RestCity)
     StartFly(target, function(f)
-        if f.liveUsed then
+        -- ((1.9.1-beta5, the review of beta4) not with the setting leaveMap turned on during the flight: the landing as the
+        -- no-writes view's own - SyncReal is a write into the game's map)
+        if f.liveUsed and ns.MapWritable() then
             -- Blizzard's canvas followed the flight (on the map that was
             -- asked for): line it up with the landing view.
             local M = ns.GetMap(WorldMapFrame:GetMapID())
@@ -2324,21 +2334,127 @@ end
 -- the view it leaves), at each quest log update, for another quest's details over these. Retail 70783 then keeps the map
 -- shown again (Back: no switch, the map stays); WoW Forever 70959 keeps the first ("SetMapID below re-enters this function,
 -- so keep the first value") - Back to the first view on both.
-local function QuestOpened()
-    if questBack and not questBack.closed then return end -- (the details still open: the first view stays)
-    questBack = nil
-    if not (ready and On() and WorldMapFrame:IsShown()) then return end
-    local f = changeFrom
-    if f.at == GetTime() and f.id == WorldMapFrame:GetMapID() then
-        if not f.off then questBack = { x = f.x, y = f.y, vw = f.vw } end -- (its switch to the quest's map, just now)
-    elseif state ~= "off" then
-        local r = (state == "fly" and fly) and fly.target or cam -- (no switch heard of yet: the camera's view - a flight's landing)
-        questBack = { x = r.x, y = r.y, vw = r.vw }
+-- ((1.9.1-beta2) quest.Centre) where quest q stands on map id, in fractions of it: its marker (QuestDataProvider's
+-- C_QuestLog.GetQuestsOnMap), else its next waypoint there (GetNextWaypointForMap) - nil: neither; third, which.
+-- ((1.9.1-beta5) as Pins.lua reads them for its icons: a map indicator's row is no marker, a spot only in 0 - 1)
+function quest.Frac(x, y)
+    if type(x) == "number" and type(y) == "number" and x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+end
+function quest.Spot(q, id)
+    local QL = C_QuestLog
+    if not QL then return nil end
+    local ok, list = pcall(QL.GetQuestsOnMap, id)
+    for _, r in ipairs(ok and type(list) == "table" and list or {}) do
+        if type(r) == "table" and r.questID == q and not r.isMapIndicatorQuest then
+            local x, y = quest.Frac(r.x, r.y)
+            if x then return x, y, "its marker" end
+        end
     end
+    if QL.GetNextWaypointForMap then
+        local ok2, x, y = pcall(QL.GetNextWaypointForMap, q, id)
+        if ok2 then
+            x, y = quest.Frac(x, y)
+            if x then return x, y, "its waypoint" end
+        end
+    end
+    return nil
+end
+
+-- ((1.9.1-beta2) the no-writes view) A quest opened in the quest log - a click on it there or on the quest tracker: the view
+-- flies to the quest. In the old way the game's map follows the view, so the opening's switch to the quest's map
+-- (QuestMapFrame_ShowQuestDetails: detailsFrame.questMapID) was a flight there (OnMapChanged). In the no-writes view the
+-- game's map stays where it opened - usually your zone - wherever the view goes: a quest of that map switched nothing, and
+-- the view stayed. The author on 1.9.1-beta1: "clicking on a quest no long makes the camera move to it", "we still dont
+-- center the map on the quest". So the view flies to the quest itself, centred on its marker (else its waypoint there, else
+-- the map's middle): at the map's whole view, or at the view's own zoom when the view is already deeper in on that map. Once
+-- per opening: the details made again while open (each quest log update) move nothing; another quest's details do.
+-- ((1.9.1-beta5, the review of beta4) once per opening on a map: the details made again on another map - the quest's next
+-- step in another zone (an objective done), the game's own switch to its destination - fly there, as the game's map
+-- switch did in the old way. And a quest with no spot yet (its data not in, the map's middle flown to) is aimed again when
+-- its data comes - quest.Again - if the view still lies where that flight took it.)
+function quest.Centre(q)
+    if not ns.LeaveMap() or type(q) ~= "number" or q <= 0 then return end
+    if not (ready and On() and WorldMapFrame:IsShown()) or state == "off" or not UpdateView() then return end
+    local d = QuestMapFrame and QuestMapFrame.DetailsFrame
+    local M = d and type(d.questMapID) == "number" and d.questMapID ~= 0 and ns.GetMap(d.questMapID)
+    if not M then return end
+    local sh = quest.shown
+    if sh and sh.q == q and sh.map == M.id then return end
+    quest.shown = { q = q, map = M.id }
+    quest.Aim(q, M)
+end
+
+-- the flight to quest q on map M (quest.Centre; quest.Again: again, at the width vw, its data come later)
+function quest.Aim(q, M, vw)
+    quest.wait = nil
+    local px, py, from = quest.Spot(q, M.id)
+    local x = px and M.x0 + px * (M.x1 - M.x0) or M.cx
+    local y = py and M.y0 + py * (M.y1 - M.y0) or M.cy
+    -- ((1.9.1-beta4) the session record - NoWrites.lua, saved: each quest centred, on which map, from where (its marker, its
+    -- waypoint, else the map's middle), the last 5 - the in-game check's evidence)
+    local s = ns.NoWrites and ns.NoWrites.SessionRecord and ns.NoWrites.SessionRecord()
+    if s then
+        s.quests = type(s.quests) == "table" and s.quests or {}
+        s.quests[#s.quests + 1] = ("quest %d on map %d (the game's map %s): %s%s%s"):format(q, M.id, tostring(WorldMapFrame:GetMapID()),
+            from or "the map's middle", px and (" %.3f, %.3f"):format(px, py) or "", vw and " - its data came later" or "")
+        if #s.quests > 5 then table.remove(s.quests, 1) end
+    end
+    if not vw then
+        vw = ns.WidthForZoom(v, M, 1)
+        if cam.vw < vw then
+            for _, e in ipairs(ns.Core.ViewChain()) do
+                if e.id == M.id then vw = cam.vw end
+            end
+        end
+    end
+    if ns.Core.FlyToView(x, y, vw) then
+        quest.aim = { at = GetTime(), map = M.id }
+        if not px then quest.wait = { q = q, map = M.id, x = x, y = y, vw = vw } end
+    end
+end
+
+-- ((1.9.1-beta5) QUEST_POI_UPDATE, QUEST_LOG_UPDATE) the data of a quest flown to the map's middle (quest.wait) come in:
+-- the flight to its spot - while its details are open on that map and the view lies where our flight took it (flying
+-- there, or at rest there); moved by the player since, it stays theirs
+function quest.Again()
+    local w = quest.wait
+    local sh = quest.shown
+    if not (sh and sh.q == w.q and sh.map == w.map and ns.LeaveMap() and ready and On() and WorldMapFrame:IsShown())
+        or state == "off" then
+        quest.wait = nil
+        return
+    end
+    if not quest.Spot(w.q, w.map) then return end
+    local r = (state == "fly" and fly) and fly.target or cam
+    local ppx, ppy = ns.PixelsPerUnit(v, r.vw)
+    if math.abs(r.x - w.x) * ppx > 0.5 or math.abs(r.y - w.y) * ppy > 0.5 or math.abs(w.vw / r.vw - 1) > 0.001 then
+        quest.wait = nil
+        return
+    end
+    local M = UpdateView() and ns.GetMap(w.map)
+    if M then quest.Aim(w.q, M, w.vw) else quest.wait = nil end
+end
+
+local function QuestOpened(questID)
+    -- (the details still open: the first view stays)
+    if not (questBack and not questBack.closed) then
+        questBack = nil
+        if ready and On() and WorldMapFrame:IsShown() then
+            local f = changeFrom
+            if f.at == GetTime() and f.id == WorldMapFrame:GetMapID() then
+                if not f.off then questBack = { x = f.x, y = f.y, vw = f.vw } end -- (its switch to the quest's map, just now)
+            elseif state ~= "off" then
+                local r = (state == "fly" and fly) and fly.target or cam -- (no switch heard of yet: the camera's view - a flight's landing)
+                questBack = { x = r.x, y = r.y, vw = r.vw }
+            end
+        end
+    end
+    quest.Centre(questID)
 end
 
 local function QuestClosed()
     if questBack then questBack.closed = true end
+    quest.shown, quest.wait = nil, nil
 end
 
 local function QuestReturned()
@@ -2823,6 +2939,7 @@ local function Setup()
     WorldMapFrame:HookScript("OnHide", function()
         GoOff()
         doorReturn = nil
+        quest.shown, quest.wait = nil, nil -- ((1.9.1-beta2) the map shown again: a quest opened then flies to it - quest.Centre)
         hideGen = hideGen + 1
         local gen = hideGen
         C_Timer.After(RELEASE_DELAY, function()
@@ -3075,9 +3192,14 @@ events:RegisterEvent("GLOBAL_MOUSE_DOWN")
 events:RegisterEvent("GLOBAL_MOUSE_UP")
 -- ((1.6.4) where the game has the interface styles - WoW Forever; not retail 12.1.5 or Classic Era)
 if C_InputInterfaceStyle then events:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION") end
+-- ((1.9.1-beta5) a quest's data coming in: quest.Again)
+pcall(events.RegisterEvent, events, "QUEST_POI_UPDATE")
+pcall(events.RegisterEvent, events, "QUEST_LOG_UPDATE")
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
         OnInterfaceStyle()
+    elseif event == "QUEST_POI_UPDATE" or event == "QUEST_LOG_UPDATE" then
+        if quest.wait then quest.Again() end
     elseif event == "GLOBAL_MOUSE_DOWN" then
         if ready then OnGlobalMouseDown(arg1) end
     elseif event == "GLOBAL_MOUSE_UP" then

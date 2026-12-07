@@ -760,14 +760,27 @@ local function Deactivate()
     driver:Hide()
 end
 
+-- ((1.9.1-beta5) the view's changes heard from the first map opening on, in either mode - so the view turned on with the
+-- map open (the setting ticked, /unroll on, the Gamepad UI left) takes the icons at its first draw. Up to beta 4 this was
+-- registered only by the first take-over (TryActivate), which only the map's OnShow tried: the view turned on with the
+-- map open left Questie's icons on the game's hidden map until it was closed and opened again - the author's two
+-- sessions on 1.9.1-beta2, "mode on" with the map open: "not taken over; no layer yet". Costs nothing in the old way: the
+-- no-writes view alone calls these (NoWrites.lua NW.Drawn).)
+local listening = false
+local function Listen()
+    if listening or not (ns.Core and ns.Core.OnViewChanged) then return end
+    listening = true
+    ns.Core.OnViewChanged(ViewChanged)
+end
+
 local function TryActivate()
     if active or not ns.Core or not ns.LeaveMap() then return end
+    Listen()
     if not layer then
         layer = ns.Core.IconLayer()
         driver = CreateFrame("Frame", nil, layer)
         driver:SetScript("OnShow", function() dirtyAll = true end)
         driver:SetScript("OnUpdate", Tick)
-        ns.Core.OnViewChanged(ViewChanged)
         -- (the layer hidden with the setting turned off - NoWrites.lua Off, Core.lua ModeChanged: the driver under it stops,
         -- so the icons go back here, at once; hidden with the map closed, the view still the setting's: kept)
         layer:HookScript("OnHide", function() if active and not ns.LeaveMap() then Deactivate() end end)
@@ -818,6 +831,7 @@ end
 local function MapShown()
     Discover()
     if not (sources[1] or copies) then return end
+    Listen()
     if not active then
         TryActivate()
     elseif ns.LeaveMap() then

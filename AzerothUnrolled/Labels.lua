@@ -696,8 +696,10 @@ function Labels:Draw(cam, v)
             if (it.pieces or it.areaID) and a > 0 and not SubzoneExplored(it) then a = 0 end
             -- ((1.9.0-beta13, the no-writes view) a marker of a kind drawn over other add-ons' icons (it.upper: Pins.lua
             -- OVER_ICONS) that lies on one of them gives way - that icon alone shows there, with its own tooltip and clicks
-            -- (IconHost.lua IH.Covers: the author's choice where our quest "?" and Questie's overlap, "questie")
-            if it.upper and a > 0 and ns.IconHost and ns.IconHost.Covers(sx, sy, ItemHalf(it) or 8) then a = 0 end
+            -- (IconHost.lua IH.Covers: the author's choice where our quest "?" and Questie's overlap, "questie") - not
+            -- ((1.9.1-beta3) Pins.lua KEEP_OVER) a quest of your log's button or its waypoint: drawn over that icon, as the
+            -- game's map draws it
+            if it.upper and not it.keepOver and a > 0 and ns.IconHost and ns.IconHost.Covers(sx, sy, ItemHalf(it) or 8) then a = 0 end
             it.soft = nil
             if it.detail or it.hideFor then
                 a = DetailFade(it, a)

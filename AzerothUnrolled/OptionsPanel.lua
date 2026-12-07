@@ -78,14 +78,19 @@ local function Register()
         end
     end
 
-    -- (1.6.1, Share.lua) what's new - with the link to share - and a bug report to copy; nothing is sent from the game
+    -- (1.6.1, Share.lua) what's new - with the link to share - and a bug report to copy; nothing is sent from the game.
+    -- ((1.9.1) Not in the Settings search (addSearchTags false): with true, Blizzard's CreateSettingsButtonInitializer
+    -- writes the row's search tags itself, in our code - not in its secure delegate, where the checkboxes' are made
+    -- (Blizzard_SettingsInbound.lua) - and every search reads them (SettingsPanel FindInitializersMatchingSearchText): the
+    -- search ran tainted, and WoW Forever's Discord row refused it IsUserOAuthed(), blamed on Endless Map - a player's
+    -- report on 1.9.0, typing in the Settings search box.)
     if ns.Share and type(layout) == "table" and layout.AddInitializer and CreateSettingsButtonInitializer then
         layout:AddInitializer(CreateSettingsButtonInitializer("What's new", "Show",
             function() ns.Share:ShowNews(false) end,
-            "What changed in this version of Endless Map, with its download link to copy and share. Nothing is sent from the game.", true))
+            "What changed in this version of Endless Map, with its download link to copy and share. Nothing is sent from the game.", false))
         layout:AddInitializer(CreateSettingsButtonInitializer("Report a bug", "Make a report",
             function() ns.Share:ShowReport() end,
-            "A ready-made bug report - versions, settings, the add-on's errors - to copy and paste in Endless Map's bug form on GitHub. Nothing is sent from the game.", true))
+            "A ready-made bug report - versions, settings, the add-on's errors - to copy and paste in Endless Map's bug form on GitHub. Nothing is sent from the game.", false))
     end
 
     St.RegisterAddOnCategory(category)
