@@ -87,7 +87,13 @@ Add({ key = "enabled", kind = "bool", label = "Smooth zoom", said = "smooth zoom
 -- 1.8.2). Off: the old way, the game's map following the view at rest (the hand-over). What the old way wrote stays the
 -- session's (the client's taint): a /reload clears it. Turned on, the old way's last act is giving the wheel back
 -- (Core.lua ModeChanging, before the setting changes); then Core.lua ModeChanged moves the view over (both ways).
-Add({ key = "leaveMap", kind = "bool", cmd = "leavemap", label = "Leave the game's map alone",
+-- ((1.9.2-beta1) no player's setting: the author, 2026-12-10 - "this option is generally confusing, we need to figure out a
+-- way to remove it. it map should just work", then "our map should just work, it shouldnt have different modes of display".
+-- Listed nowhere, betas included (avail: no menu, no Settings page, no help line); a hidden command in a test build only
+-- (OneCopy.lua ns.BETA - the harness's comparisons with the old way); a release answers it as any unknown word, and a
+-- saved "off" from an earlier version is turned on at login (Core.lua ADDON_LOADED). Other add-ons' map pins, the reason
+-- a player turned it off, are drawn in the view (IconHost.lua, GuestMaps.lua).)
+local leaveSpec = Add({ key = "leaveMap", kind = "bool", cmd = "leavemap", label = "Leave the game's map alone",
     tip = "Endless Map draws its view over the game's world map and never changes that map - no map switch, no zoom, no click handler of its own in it - so the map's icons never run under Endless Map and a fight brings no error blamed on it. Your arrow, the map pin and the quest icons are drawn by Endless Map. Off: the game's map follows Endless Map's view when it stops, as before. What the old way changed this session stays until a /reload.",
     said = "leaving the game's map alone ",
     set = function(db, key, on)
@@ -95,6 +101,8 @@ Add({ key = "leaveMap", kind = "bool", cmd = "leavemap", label = "Leave the game
         db[key] = on
     end,
     apply = function() if ns.Core and ns.Core.ModeChanged then ns.Core.ModeChanged() end end })
+leaveSpec.beta = true
+leaveSpec.avail = function() return false end
 Add({ key = "placeNames", kind = "bool", cmd = "names", label = "Place names", said = "place names ",
     tip = "The names of continents, zones, cities and flight masters on the map.",
     get = PartGet, set = PartSet, apply = Redraw })
@@ -412,8 +420,8 @@ function O:Slash(cmd, arg, num)
         return true
     end
     local s = BYCMD[cmd]
-    if not s then return false end
-    if s.forever and not s.avail() then -- (1.4.0: on retail)
+    if not s or (s.beta and ns.BETA ~= true) then return false end -- ((1.9.2-beta1) a beta's switch: no command in a release)
+    if s.forever and not (s.beta and NotRetail() or s.avail()) then -- (1.4.0: on retail; 1.9.2-beta1: a beta's hidden switch - listed nowhere, the command on Forever)
         Say(cmd .. ": WoW Forever only")
         return true
     end
@@ -445,8 +453,6 @@ function O:Help()
         return
     end
     Say(c .. " names | icons   toggle place names / dungeon and raid icons on the map")
-    -- ((1.9.0-beta1) the no-writes view)
-    Say(c .. " leavemap        toggle leaving the game's map alone (Endless Map's view over it, never changing it; off: the game's map follows the view)")
     Say(c .. " portals         toggle the markers of the boats, zeppelins, portals and trams (hover: where it goes; click a way: fly there)")
     Say(c .. " button          show or hide the buttons on the map (settings, caves, imagery)")
     if ns.MapWindow and ns.MapWindow:Supported() then

@@ -197,6 +197,7 @@ local function Check(when)
     -- ((1.9.0-beta4) other add-ons' icons in the view, as /unroll taint's last line: the author's 1.9.0-beta2 and beta3
     -- tests showed none of Questie's - the stamp says which step stops)
     if ns.IconHost and ns.IconHost.Status then s.icons = ns.IconHost.Status() end
+    if ns.GuestMaps then s.guests = ns.GuestMaps.Status() end -- ((1.9.2-beta1) other add-ons' own map layers)
     if #found == 0 then return end
     s.fields = s.fields or {}
     for _, f in ipairs(found) do
@@ -264,6 +265,7 @@ function NW.TaintReport(Print)
     Print("our calls that fire them: " .. (#calls > 0 and table.concat(calls, ", ") or "none"))
     -- ((1.9.0-beta3) other add-ons' icons in the view - IconHost.lua IH.Status)
     if ns.IconHost and ns.IconHost.Status then Print(ns.IconHost.Status()) end
+    if ns.GuestMaps then Print(ns.GuestMaps.Status()) end -- ((1.9.2-beta1) GuestMaps.lua)
 end
 
 ---------------------------------------------------------------------------

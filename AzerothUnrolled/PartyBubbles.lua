@@ -477,31 +477,55 @@ local function BuildTip()
 end
 
 -- (1.8.1) The column's top: under the buttons stacked down the map's top left corner - Krowi_WorldMapButtons on WoW
--- Forever (lib.AnchorPoint TOPLEFT; elsewhere it stacks them at the top right) lays out its shown buttons, the pin button
--- first, from lib.YOffset 32 px apart (lib.SetPoints); the same 4 px under the last one as under the pin button alone.
+-- Forever (lib.AnchorPoint TOPLEFT, lib.IsMainline: one under the other; elsewhere it stacks them at the top right) lays
+-- out its buttons, the pin button first, 32 px apart; the column 4 px under the last one shown, as under the pin button.
+-- (1.9.2-beta5) Anchored to that button, not a y worked out from how many there were: the author, 2026-12-10, "the player
+-- jump to button is under the questi info button". Questie makes its two buttons (QuestieInit.lua stage 3, seconds after
+-- logging in) with lib:Add, which places each itself and never runs lib.SetPoints - the only call of ours there was; the
+-- map opened before that kept the column under the pin button alone, on top of Questie's "!", till it was opened again
+-- (the no-writes view never changes the game's map, Krowi's only other moment). Now: placed again after every lib:Add,
+-- lib.SetPoints, and every shown or hidden button of the stack; on the button itself, the column moves when Krowi moves it.
 local KROWI = "Krowi_WorldMapButtons-1.4"
-local placedY, krowiHooked
-local function ColumnTop()
-    local lib = LibStub and LibStub.GetLibrary and LibStub:GetLibrary(KROWI, true)
-    if not (lib and lib.AnchorPoint == "TOPLEFT" and type(lib.Buttons) == "table") then return Y0 end
-    local n = 0
+local placedOn, krowiAdd, krowiSet
+local stacked = setmetatable({}, { __mode = "k" }) -- (a button of the stack: its OnShow / OnHide hooked once)
+local Place
+local function Lowest(lib)
+    local low
     for _, button in ipairs(lib.Buttons) do
-        if type(button) == "table" and button.IsShown and button:IsShown() then n = n + 1 end
+        if type(button) == "table" then
+            if not stacked[button] and button.HookScript then
+                stacked[button] = true
+                button:HookScript("OnShow", function() Place() end)
+                button:HookScript("OnHide", function() Place() end)
+            end
+            if button.IsShown and button:IsShown() then low = button end -- (in its order: the last shown, the lowest)
+        end
     end
-    return math.min(Y0, (tonumber(lib.YOffset) or 0) - 32 * n + (Y0 + 32)) -- (Y0 + 32: the gap under a button, -4)
+    return low
 end
-local function Place()
+function Place()
     if not holder then return end
-    local lib = not krowiHooked and LibStub and LibStub.GetLibrary and LibStub:GetLibrary(KROWI, true)
-    if lib and type(lib.SetPoints) == "function" then
-        hooksecurefunc(lib, "SetPoints", Place)
-        krowiHooked = true
+    local lib = LibStub and LibStub.GetLibrary and LibStub:GetLibrary(KROWI, true)
+    if type(lib) ~= "table" then lib = nil end
+    -- (hooked again if a newer copy of the library, another add-on's, puts in its own functions)
+    if lib and type(lib.SetPoints) == "function" and lib.SetPoints ~= krowiSet then
+        hooksecurefunc(lib, "SetPoints", function() Place() end)
+        krowiSet = lib.SetPoints
     end
-    local y = ColumnTop()
-    if y ~= placedY then
+    if lib and type(lib.Add) == "function" and lib.Add ~= krowiAdd then
+        hooksecurefunc(lib, "Add", function() Place() end)
+        krowiAdd = lib.Add
+    end
+    local low = lib and lib.AnchorPoint == "TOPLEFT" and lib.IsMainline ~= false and type(lib.Buttons) == "table"
+        and Lowest(lib) or false
+    if low ~= placedOn then
         holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", X0, y)
-        placedY = y
+        if low then
+            holder:SetPoint("TOP", low, "BOTTOM", 0, Y0 + 32) -- (Y0 + 32: the gap under a button, -4; centred under it)
+        else
+            holder:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", X0, Y0)
+        end
+        placedOn = low
     end
 end
 

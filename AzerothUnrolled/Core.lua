@@ -3226,6 +3226,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
             local PN = ns.Pins
             if PN and db.questZoom ~= false and not (type(db.questZoom) == "number" and db.questZoom >= PN.QUEST_G_MIN
                 and db.questZoom <= PN.QUEST_G_MAX) then db.questZoom = DEFAULTS.questZoom end
+            -- ((1.9.2-beta1) the old way is a beta's debugging switch only (Options.lua leaveMap): a release turns a saved
+            -- "off" - 1.9.0 / 1.9.1's checkbox, a beta's test - back on, before anything reads it; the author, 2026-12-10:
+            -- "it map should just work")
+            if db.leaveMap == false and not ns.BETA and DEFAULTS.leaveMap == true then db.leaveMap = true end
             ns.db = db -- (ZoomReadout:Apply gives the renderer the saved switches at login)
         elseif arg1 == "Blizzard_WorldMap" and IsLoggedIn() then
             Setup()

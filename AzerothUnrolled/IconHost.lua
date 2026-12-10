@@ -885,6 +885,12 @@ function IH.Covers(x, y, half)
     return false
 end
 
+-- ((1.9.2-beta1) GuestMaps.lua: Blizzard's zoom range of a map in units of its fit (its guest maps' zoom percent); whether
+-- a provider is a HereBeDragons one taken here (never a guest there); the look for them, before its own)
+IH.ZoomRange = ZoomRange
+function IH.Owns(dp) return byProvider[dp] ~= nil end
+IH.Discover = Discover
+
 -- (the hbd suite: harness/hx/lua/hbd_scen.lua - read only)
 IH.T = {
     Active = function() return active end,

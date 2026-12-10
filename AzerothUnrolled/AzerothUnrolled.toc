@@ -2,7 +2,7 @@
 ## Title: Endless Map
 ## Notes: One smooth zoom over the whole world map, from Azeroth down to a dungeon door, with dungeon and raid maps, bosses and entrances. Settings: the round button on the map, or /endlessmap.
 ## Author: Hadlock
-## Version: 1.9.1
+## Version: 1.9.2
 ## SavedVariables: AzerothUnrolledDB
 ## X-License: GPL-3.0-or-later
 ## IconTexture: Interface\AddOns\AzerothUnrolled\Media\icon
@@ -49,6 +49,7 @@ Dungeon.lua
 ForeverWays.lua
 Pins.lua
 IconHost.lua
+GuestMaps.lua
 QuestAreas.lua
 Portals.lua
 Options.lua

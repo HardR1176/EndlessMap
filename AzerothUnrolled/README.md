@@ -154,7 +154,6 @@ works) or with the short form `/unroll`, as written below; `/emap` (1.4.0) and t
 | `/unroll labels` / `rest` / `flight` / `towns` | place names and dungeon icons together on / off; the addon's names and icons while the map is still; flight-master names; towns and villages |
 | `/unroll names` | place names on / off |
 | `/unroll icons` | dungeon and raid icons on the world map on / off |
-| `/unroll leavemap` | *Forever:* leave the game's world map alone: Endless Map's view over it, never changing it - your arrow, the map pin and the quest icons drawn by Endless Map; off = the game's map follows the view when it stops, as before (default on; what the old way changed stays until a /reload) |
 | `/unroll button` | the buttons on the map (settings, caves, *Forever:* imagery) on / off |
 | `/unroll mosaic` | unexplored zone land in map style (mosaic) on / off |
 | `/unroll cells` | seamless zone cells (off: land shapes only) |

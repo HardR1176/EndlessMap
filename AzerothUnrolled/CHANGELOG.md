@@ -1,5 +1,12 @@
 # Changelog
 
+## Endless Map 1.9.2
+
+- **Other add-ons' own icons on the world map again** (1.9.2-beta1, WoW Forever). Add-ons that draw their own icons into the game's world map - Ginvite's guild members, for one - showed nothing while Endless Map was on: Endless Map's view covers the game's map, and their icons were drawn under it. Endless Map now shows them in its view, at their places, at every zoom, with their own tooltips and clicks. An add-on's button on the game's map itself (Ginvite's show/hide button) is still under the view: use that add-on's own settings for it.
+- **No more "Leave the game's map alone" setting** (1.9.2-beta1, beta2, WoW Forever). Endless Map always works that way now: its view over the game's world map, never changing that map - the way that keeps the errors in fights away. If you had turned it off, it is on again.
+- **Smoother dragging of the map with other add-ons' map layers** (1.9.2-beta3, beta4, WoW Forever). An add-on that draws on the game's map itself (ProfessionMaster's gathering nodes) made dragging the map lag, most when crossing between the Eastern Kingdoms and Kalimdor. Endless Map now tries such a layer once each time the map opens and leaves it be.
+- **The party bubbles under Questie's map buttons again** (1.9.2-beta5, WoW Forever). Opening the map in the first seconds after logging in, before Questie had made its "!" and My Journey buttons, put the party bubbles behind Questie's "!" until the map was opened again. They now sit under the last button in that corner whenever a button there is added, shown or hidden.
+
 ## Endless Map 1.9.1
 
 - **A new add-on from the maker of Endless Map: Chat Spam Reporter** (1.9.1-beta5, WoW Forever). It catches gold sellers and chat spam and walks you through reporting each one with Blizzard's own report window. This What's new window shows it at the top, with its CurseForge link: click Copy link, then press Ctrl+C, and paste it into your browser.

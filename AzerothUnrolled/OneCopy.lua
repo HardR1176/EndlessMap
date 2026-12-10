@@ -60,6 +60,13 @@ local okB, _, _, _, iface = pcall(GetBuildInfo)
 if not okB or not Plain(iface, "number") or iface ~= iface then iface = 0 end
 ns.FLAVOR = (iface < 16000 and "era") or (iface < 20000 and "forever") or (iface < 100000 and "off") or "retail"
 
+-- (1.9.2-beta1) A test build: its TOC's version names a beta (tools/release/beta_copy.py writes <version>-betaN into the
+-- AzerothUnrolledBeta copy). Only a beta has the old way's switch (Options.lua leaveMap) - a debugging tool: the author,
+-- 2026-12-10, on "Leave the game's map alone": "this option is generally confusing, we need to figure out a way to remove
+-- it. it map should just work ... if you need it for debug on beta, use it onyl for beta".
+local okVer, ver = pcall(function() return C_AddOns.GetAddOnMetadata(ADDON, "Version") end)
+ns.BETA = okVer and Plain(ver, "string") and ver:find("-beta", 1, true) ~= nil or false
+
 -- (1.4.0-beta4) The names by the game (above) - in the namespace only for the copy that runs (below: one that stands
 -- down keeps nothing but FLAVOR and inert). OLD: the folder prefix of a copy of the add-on under its old name.
 local NAMES = (ns.FLAVOR == "retail")
