@@ -63,9 +63,9 @@ on a 1080p and a 4K screen): on the 1080p screen at most 946 masks at rest (the 
 the 4K screen the world view is the 64 px level - every tile, 1377 masks -, the handover peak 3132 textures and 1883
 masks (the caps: MAX_TEX, MAX_MASKS).
 
-What else changes while the imagery shows (Render.lua, Labels.lua): no parchment base, cell, piece or core; the city
-maps only of the capitals underground (KEEP_CITY: Ironforge, Undercity - the surface imagery shows Stormwind,
-Orgrimmar, Darnassus and Thunder Bluff), without their home zones' banner covers; the detail levels (Blackrock
+What else changes while the imagery shows (Render.lua, Labels.lua): no parchment base, cell, piece or core; no city map
+(1.9.3-beta6: Ironforge and the Undercity, underground, show their own minimap there - Caves.lua cavecity_*; their city
+maps were kept up to beta 5, KEEP_CITY); the detail levels (Blackrock
 Mountain, Dalaran, the caves) without their parchment covers; zone and city names stay on deeper (no printed banner),
 sub-zone names come with their explored pieces (MINIMAP_SUBZONES); Blizzard's own exploration pin (the real map's
 explored parchment, drawn above our band at rest) is hidden - a post-hook on that one pin, as HighlightGuard.lua does,
@@ -114,7 +114,11 @@ local LAYERS = { { "BACKGROUND", 0 }, { "BORDER", 0 }, { "ARTWORK", 0 }, { "OVER
 local NC = 4                              -- (1.8.2) the composite levels; the client tiles are the level after them
 local CL = NC + 1
 local SEA_SUB = 7                         -- the sea masks' colour quads: OVERLAY 7, above every level
-L.KEEP_CITY = { [1455] = true, [1458] = true } -- Ironforge, Undercity: underground, their city maps stay
+-- (1.3.0 - 1.9.3-beta5: Ironforge and the Undercity, underground, kept their city maps over the imagery. (1.9.3-beta6) They
+-- show their own minimap underground now (Caves.lua cavecity_*, with the imagery only: Render.lua), from where the city
+-- map would - the author: "you should be showing the underrground minimap tiles for these 2 cities when zooming in and on
+-- minimap tiles". None is kept: the surface imagery and the explored masks over every capital's cell as over the others)
+L.KEEP_CITY = {}
 L.CLIENT_IN, L.CLIENT_OUT, L.CLIENT_MAX, L.MAX_TEX, L.MAX_MASKS = CLIENT_IN, CLIENT_OUT, CLIENT_MAX, MAX_TEX, MAX_MASKS
 L.FOG_DESAT, L.FOG_DIM, L.COARSE_LEVEL = FOG_DESAT, FOG_DIM, COARSE_LEVEL
 

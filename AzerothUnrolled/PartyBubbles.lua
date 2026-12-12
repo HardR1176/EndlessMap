@@ -516,6 +516,8 @@ function Place()
         hooksecurefunc(lib, "Add", function() Place() end)
         krowiAdd = lib.Add
     end
+    -- ((1.9.3-beta5) Questie's row in the Compatibility menu unticked: the bubbles' own place - Compat.lua)
+    if ns.Compat and ns.Compat.Off("bubbles") then lib = nil end
     local low = lib and lib.AnchorPoint == "TOPLEFT" and lib.IsMainline ~= false and type(lib.Buttons) == "table"
         and Lowest(lib) or false
     if low ~= placedOn then
@@ -528,6 +530,7 @@ function Place()
         placedOn = low
     end
 end
+B.Place = Place -- ((1.9.3-beta5) Compat.lua: a Compatibility row turned)
 
 local function Build()
     local map = WorldMapFrame

@@ -656,7 +656,8 @@ function Labels:Draw(cam, v)
             and not (it.townName and ns.db.towns ~= false) -- (its town's label names it - AddSubzones)
             and ns.db[it.style.gate or (it.style.icon and "dungeonIcons" or "placeNames")] ~= false -- (Azeroth Unrolled 1.0.0: the two halves of the layer; 1.4.0-beta3: a style's own gate)
             and not it.off and not (it.ghost and ns.db.doorHints == false) -- (1.0.0: retired / placeholders off)
-            and not it.owner.spaceHidden then -- (1.4.0, retail: a map the game does not show now - RetailSpace.lua)
+            and not it.owner.spaceHidden -- (1.4.0, retail: a map the game does not show now - RetailSpace.lua)
+            and not (ns.Compat and ns.Compat.Yields(it)) then -- ((1.9.3-beta2) another add-on shows its kind here - Compat.lua)
             -- (1.3.1: Gilneas's names - it.homemade - in the imagery's bands everywhere: its page prints no names either)
             -- ((1.4.0-beta10, retail: RetailPins.lua - it.mapBand) a map's own marker comes and goes with that map's picture
             -- (Render:MapAlpha): every map drawn shows its own, each at once - not a band of its own zoom)
@@ -699,7 +700,8 @@ function Labels:Draw(cam, v)
             -- (IconHost.lua IH.Covers: the author's choice where our quest "?" and Questie's overlap, "questie") - not
             -- ((1.9.1-beta3) Pins.lua KEEP_OVER) a quest of your log's button or its waypoint: drawn over that icon, as the
             -- game's map draws it
-            if it.upper and not it.keepOver and a > 0 and ns.IconHost and ns.IconHost.Covers(sx, sy, ItemHalf(it) or 8) then a = 0 end
+            if it.upper and not it.keepOver and a > 0 and ns.IconHost and ns.IconHost.Covers(sx, sy, ItemHalf(it) or 8)
+                and not (ns.Compat and ns.Compat.Off("questmarks")) then a = 0 end -- ((1.9.3-beta5) its row - Compat.lua)
             it.soft = nil
             if it.detail or it.hideFor then
                 a = DetailFade(it, a)
@@ -888,9 +890,16 @@ end
 function Labels:HitTest(x, y)
     if not (x and y) then return nil end
     local best, bestD
+    local CP = ns.Compat
     for _, it in ipairs(entrances) do
+        local sx, sy
         if it.shown and it.x0 and it.sx and (it.alpha or 0) >= 0.5 then
-            local dx, dy = math.abs(x - it.sx), math.abs(y - it.sy)
+            sx, sy = it.sx, it.sy
+        elseif CP then
+            sx, sy = CP.ProxySpot(it) -- ((1.9.3-beta2) a door given way: another add-on's icon of it stands for it - Compat.lua)
+        end
+        if sx then
+            local dx, dy = math.abs(x - sx), math.abs(y - sy)
             if dx <= ICON_HIT and dy <= ICON_HIT and (not best or dx * dx + dy * dy < bestD) then
                 best, bestD = it, dx * dx + dy * dy
             end

@@ -159,6 +159,8 @@ function M.Generator(_, root)
     if zoom and zoom.CreateButton then
         for _, key in ipairs(ZOOM) do AddChoices(zoom, key) end
     end
+    -- ((1.9.3-beta2, Compat.lua) other add-ons that do one of the map's jobs: shown only when one is found)
+    if ns.Compat then ns.Compat.Menu(root) end
     if root.CreateDivider then root:CreateDivider() end
     if root.CreateButton then
         root:CreateButton("Slash commands", PrintCommands)

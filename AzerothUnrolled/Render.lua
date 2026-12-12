@@ -154,8 +154,8 @@ The minimap imagery (1.3.0, MinimapLayer.lua, the setting "imagery"): the map's
 art drawn from the client's own minimap tiles, in one frame on the overlay's own
 level - the world picture's, which it replaces. Render:Draw asks it first; while
 it shows (dMM) Consider leaves out every parchment base, cell, piece and core,
-keeps the city maps only of the capitals underground (MinimapLayer.KEEP_CITY:
-Ironforge, Undercity) without their home zones' banner covers, and the detail
+keeps no city map ((1.9.3-beta6) Ironforge and the Undercity show their own
+minimap underground instead: Caves.lua cavecity_*, imagery), and the detail
 levels without their parchment covers (BuildCityLod, BuildDetailLod); its
 backdrop loaded is the frame's readiness (FindCovers) and no banner is printed
 (BannerShown). (1.8.0) The blend - the imagery button's slider, MinimapLayer:Share
@@ -1073,6 +1073,7 @@ local function DetailEntry(def)
         x0 = x0, x1 = x1, y0 = y0, y1 = y1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2,
         lw = lw, lh = lh, tw = tw, th = th, area = (x1 - x0) * (y1 - y0), nest = 99, order = 100000,
         tiles = c.t, blocks = c.blocks, tint = c.tint, rimC = c.rim, gate = def.gate, -- (1.2.0: Caves.lua)
+        imagery = def.imagery, -- (1.9.3-beta6: a capital underground - Caves.lua cavecity_*)
     }
     ns.SetStretch(e)
     -- the level drawn under it: its rect the same way
@@ -1663,9 +1664,20 @@ local function Consider(e)
     end
     -- (1.3.0) The minimap imagery (MinimapLayer.lua) is the map's art: no parchment base, cell, piece or core, no banner
     -- cover; the detail levels as they are and the city maps of the capitals the surface imagery cannot show (KEEP_CITY)
-    -- ((1.8.0) the drawn map through it - dDrawn: all of it as without the imagery, placed at that share (mmK); a kept
-    -- capital's base and city map whole (keepK), as with the imagery alone)
+    -- ((1.8.0) the drawn map through it - dDrawn: all of it as without the imagery, placed at that share (mmK); (1.9.3-beta4)
+    -- a kept capital's base and city map at that share too (keepK): whole (1.8.0 - 1.9.3-beta3) Ironforge's map, reaching
+    -- past the city over the gate road, stood as a hard-edged block of the drawn map in the blended land - the author's
+    -- screenshot, "an issue when blending between illistrated and minimap tiles"; his choice: "Blend them too". Whole
+    -- with the imagery alone, as before (the branch above))
     local mmK, keepK = 1, 1
+    -- ((1.9.3-beta6) a capital underground - Ironforge's, the Undercity's own minimap, Caves.lua cavecity_*: with the
+    -- imagery only, at its share - the drawn city map's the rest; the author: "you didnt show the underground tiles when on
+    -- minimap 100% instead it shows the illistrated map")
+    if e.imagery then
+        local k = dMM and (1 - dDrawn) or 0
+        lodL = lodL * k
+        if k <= 0 then loadLod = false end
+    end
     if dMM and not e.virtual then
         local keep = ns.MinimapLayer.KEEP_CITY[e.id]
         if dDrawn <= 0 then
@@ -1673,7 +1685,7 @@ local function Consider(e)
             if lodRole == "home" or not keep then lodRole, lodL, loadLod = nil, 0, false end
             footA, pieceA, loadFoot, loadPieces, loadCore = 0, 0, false, false, false
         else
-            mmK, keepK = dDrawn, keep and 1 or dDrawn
+            mmK, keepK = dDrawn, dDrawn
         end
     end
     if not onScreen then

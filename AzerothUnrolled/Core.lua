@@ -2240,6 +2240,8 @@ OurClick = function(button)
     if ns.Portals and ns.Portals:OnCanvasClick(button) then return true end
     -- (Dungeon.lua) a click on a dungeon / raid entrance label opens its maps
     if ns.Dungeon and ns.Dungeon:OnCanvasClick(button) then return true end
+    -- ((1.9.3-beta2, Compat.lua) another add-on's icon carried into the view that leads to a map: a flight there
+    if ns.Compat and ns.Compat:OnCanvasClick(button) then return true end
     -- (1.4.0-beta3, retail: RetailDoors.lua - nil on WoW Forever) a click on a door's name flies there, then opens its map
     if ns.RetailDoors and ns.RetailDoors:OnCanvasClick(button) then return true end
     -- (1.4.0-beta10, Pins.lua) a flight master's, a point of interest's, a quest's - (1.6.0) on WoW Forever its quests'
@@ -2250,6 +2252,9 @@ OurClick = function(button)
     if ns.SpaceNavigate and ns.SpaceNavigate(button) then return true end
     -- ((1.9.0-beta1, the no-writes view) the map under the cursor: into a zone or a city, out to the parent - the game's own
     -- navigation, its canvas never clicked now (ns.Core.Navigate)
+    -- ((1.9.3-beta9, Compat.lua) other add-ons' clicks on the map - TomTom's and HandyNotes' Alt + right click, Shortest
+    -- Path's journey key: their canvas click handlers, for the map under the cursor, before the navigation as on the game's map
+    if nw and ns.Compat and ns.Compat.TheirClick and ns.Compat.TheirClick(button) then return true end
     if nw and ns.Core.Navigate(button) then return true end
     return false
 end
@@ -2267,6 +2272,7 @@ end
 -- Any map change we didn't make (clicking a zone, right-click out, Questie,
 -- the quest log...) becomes a smooth flight to the new map.
 local function OnMapChanged()
+    changeFrom.heard = GetTime() -- ((1.9.3-beta8) a switch heard this frame: the SetMapID hook below)
     if syncing or not ready or not WorldMapFrame:IsShown() then return end
     if not On() then return end
     if not UpdateView() then return end
@@ -2287,6 +2293,11 @@ local function OnMapChanged()
     if qa and qa.at == GetTime() and qa.map == target.map.id and state == "fly" then return end
     if state == "off" or justShown then
         if state == "off" and not justShown and doorReturn and BackFromDoor(target.map.id) then return end
+        -- ((1.9.3-beta8) a map asked for as the map opened - Books on map's "Open the map there": ToggleWorldMap, then
+        -- SetMapID - is that map, not you: the following the M key started (Follow.lua) flew the view back to you)
+        if justShown and ns.Follow and C_Map.GetBestMapForUnit and target.map.id ~= C_Map.GetBestMapForUnit("player") then
+            ns.Follow:Stop()
+        end
         cam.x, cam.y, cam.vw = target.x, target.y, target.vw
         EnterRest()
         return
@@ -2436,6 +2447,7 @@ function quest.Again()
 end
 
 local function QuestOpened(questID)
+    changeFrom.quest = GetTime() -- ((1.9.3-beta8) its SetMapID the quest log's own: the SetMapID hook leaves it)
     -- (the details still open: the first view stays)
     if not (questBack and not questBack.closed) then
         questBack = nil
@@ -2453,11 +2465,13 @@ local function QuestOpened(questID)
 end
 
 local function QuestClosed()
+    changeFrom.quest = GetTime()
     if questBack then questBack.closed = true end
     quest.shown, quest.wait = nil, nil
 end
 
 local function QuestReturned()
+    changeFrom.quest = GetTime()
     local qb = questBack
     questBack = nil
     if not (qb and ready and On() and ns.Core and WorldMapFrame:IsShown()) or state == "off" or not UpdateView() then return end
@@ -2890,6 +2904,7 @@ local function Setup()
     -- ModeChanged), SetOverlayMode enabling it in that view only; else the wheel goes on to the canvas container as before)
     if not ns.MapWritable() then catcher:SetScript("OnMouseWheel", OnMouseWheel) end
     catcher:SetScript("OnMouseDown", CatcherDown) -- ((1.9.0-beta13) the presses other add-ons' icons let through to it)
+    if ns.NoWrites and ns.NoWrites.Beside then ns.NoWrites.Beside(catcher) end -- ((1.9.3-beta9) NoWrites.lua BESIDE THE CANVAS)
 
     driver = CreateFrame("Frame")
     driver:Hide()
@@ -2905,6 +2920,24 @@ local function Setup()
     SetOverlayMode(false)
 
     hooksecurefunc(WorldMapFrame, "OnMapChanged", OnMapChanged)
+    -- ((1.9.3-beta8, the adversarial review of beta 7) the no-writes view: the map the game's map is on asked for again - a
+    -- quest of your zone in Questie's tracker, a map link, an add-on's "show on map" - switches nothing (Blizzard's SetMapID
+    -- calls OnMapChanged for another map only), and the view, gone elsewhere, stayed there: the same flight as a switch's.
+    -- Not as the map opens (the game's own call then, the view off), not while ours syncs, not when it switched this frame,
+    -- not when the view is where that switch lands already; not the quest log's own (QuestMapFrame_ShowQuestDetails sets its
+    -- quest's map again at each update of the log - the quest hooks below take those: so the call is weighed a frame later)
+    hooksecurefunc(WorldMapFrame, "SetMapID", function(_, id)
+        if not ns.LeaveMap() or syncing or state == "off" or justShown or changeFrom.heard == GetTime() then return end
+        if id ~= WorldMapFrame:GetMapID() then return end
+        local at = GetTime()
+        C_Timer.After(0, function()
+            if changeFrom.quest == at or changeFrom.heard == at or state == "off" or not WorldMapFrame:IsShown()
+                or WorldMapFrame:GetMapID() ~= id or not UpdateView() then return end
+            local target = ReadRealView()
+            if target and (state == "rest" or state == "hold") and not DiffersFromCam(target) then return end -- (there already)
+            OnMapChanged()
+        end)
+    end)
     -- ((1.8.0) the quest log's Back: QuestOpened, QuestClosed, QuestReturned)
     if type(QuestMapFrame_ShowQuestDetails) == "function" and type(QuestMapFrame_CloseQuestDetails) == "function"
         and type(QuestMapFrame_ReturnFromQuestDetails) == "function" then

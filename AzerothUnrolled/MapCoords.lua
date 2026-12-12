@@ -152,7 +152,8 @@ local function OwnLines(self)
 end
 
 local function After(self)
-    if not Active() then
+    -- ((1.9.3-beta3) another add-on's coordinates, its Compatibility row ticked - Compat.lua: the game's lines as before)
+    if not Active() or (ns.Compat and ns.Compat.Defers("coords")) then
         OwnHide()
         PanelAlpha(1)
         return

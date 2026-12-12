@@ -266,6 +266,7 @@ function NW.TaintReport(Print)
     -- ((1.9.0-beta3) other add-ons' icons in the view - IconHost.lua IH.Status)
     if ns.IconHost and ns.IconHost.Status then Print(ns.IconHost.Status()) end
     if ns.GuestMaps then Print(ns.GuestMaps.Status()) end -- ((1.9.2-beta1) GuestMaps.lua)
+    if ns.Compat then Print(ns.Compat.Status()) end -- ((1.9.3-beta2) Compat.lua)
 end
 
 ---------------------------------------------------------------------------
@@ -326,7 +327,28 @@ function NW.Lift(f, level, reparent)
     if liftT then LiftOne(f, L, liftT) end
 end
 -- (Core.lua ModeChanged; this file's OnShow hook) on: every one in T, worked out again; off: back where the old way has it
+-- ((1.9.3-beta9) BESIDE THE CANVAS. Frames of ours that take the mouse over the view and are children of the scroll
+-- container the old way (Core.lua's catcher, Dungeon.lua's view): WorldMapFrame's while the view is up, as the icon layer -
+-- an add-on asking whether the pointer is on the game's canvas (Leatrix Maps IsPointerOnMap: the mouse focus's parents up to
+-- WorldMapFrame.ScrollContainer) is told no over the view, where the game's canvas under the pointer is not the map shown
+-- (Leatrix's pin hover and its zone-name hover showed for the game's map under it: the adversarial review of beta 7). Their
+-- strata and levels as they were (the same strata: the container's is the map's; their levels fixed).)
+local besides, besideOn = {}, false
+function NW.Beside(f)
+    if not f or besides[f] then return end
+    besides[f] = f:GetParent()
+    if besideOn and f:GetParent() ~= WorldMapFrame then f:SetParent(WorldMapFrame) end
+end
+local function BesideAll(on)
+    if besideOn == on then return end
+    besideOn = on
+    for f, home in pairs(besides) do
+        local to = on and WorldMapFrame or home
+        if f:GetParent() ~= to then f:SetParent(to) end
+    end
+end
 function NW.Strata(on)
+    BesideAll(on)
     -- ((1.9.0-beta10) the markers the game's map draws over other add-ons' icons: on their layer in T while the view is up,
     -- on the label layer the old way - Labels.lua SetUpper)
     if ns.Labels and ns.Labels.SetUpper then ns.Labels:SetUpper(on and NW.MarkLayer() or nil) end
@@ -556,8 +578,10 @@ local function PinMapAt(x, y)
     end
 end
 -- (Core.lua OurClick, first) a placing click: the pin set at the cursor, or taken off over it. true: the click was this.
-function NW.PlaceClick(button)
-    if button ~= "LeftButton" then return false end
+-- ((1.9.3-beta9) `canvas`: a click of the view's map itself, a right one too - the game's canvas handler takes any button
+-- (WaypointLocationDataProviderMixin:OnCanvasClickHandler), at its place among other add-ons' (Compat.lua TheirClick))
+function NW.PlaceClick(button, canvas)
+    if button ~= "LeftButton" and not (canvas and button == "RightButton") then return false end
     local placing, toggle = Placing()
     if not placing then return false end
     if PinUnderCursor() then
@@ -585,8 +609,16 @@ end
 function NW.PinClick(button)
     if button ~= "LeftButton" or not PinAPI() or not PinUnderCursor() then return false end
     if IsModifiedClick and IsModifiedClick("CHATLINK") then
+        -- ((1.9.3-beta12, the author: "shift clicking the pin does not put it in chat") InsertLink puts it into a chat box
+        -- that is open only (ChatFrameUtilOverrides.lua: GetActiveWindow, else false) - the game's pin does no more, and
+        -- copies a slash command to the clipboard, which is Blizzard's code's alone; with the chat box closed, chat opened
+        -- with the link, the game's own way for a link (ChatFrameUtil.LinkItem))
         local link = Call(C_Map.GetUserWaypointHyperlink)
-        if link and ChatFrameUtil and ChatFrameUtil.InsertLink then pcall(ChatFrameUtil.InsertLink, link) end
+        local U = ChatFrameUtil
+        if link and U and U.InsertLink then
+            local ok, put = pcall(U.InsertLink, link)
+            if not (ok and put) and U.OpenChat then pcall(U.OpenChat, link) end
+        end
         Sound("UI_MAP_WAYPOINT_CHAT_SHARE")
         return true
     end
@@ -660,18 +692,46 @@ local function MakeCrumb()
     if bg.SetHorizTile then bg:SetHorizTile(true) end
     bg:SetTexCoord(0, 1, 0.1875, 0.25390625)
     f:Hide()
-    crumb = { frame = f, buttons = {}, ids = {} }
+    crumb = { frame = f, bg = bg, nav = nav, buttons = {}, ids = {} }
     return crumb
 end
-local function CrumbHide() if crumb then crumb.frame:Hide() end end
+local function CrumbHide()
+    if crumb then crumb.frame:Hide() end
+    if ns.Compat and ns.Compat.BarOurs then ns.Compat.BarOurs(false) end
+end
+-- ((1.9.3-beta8) where the bar stands: in Leatrix Maps' title bar right of its quest count, at its height (Compat.lua
+-- FrameBar: its row unticked - ours, by default), without our background (its own shows); else over the game's nav bar
+local function CrumbPlace(c, B)
+    local f = c.frame
+    f:ClearAllPoints()
+    if B then
+        local nh = c.nav:GetHeight() or 32
+        local s = (B.bar:GetHeight() or 22) / (nh > 0 and nh or 32)
+        f:SetScale(s)
+        f:SetHeight(nh)
+        f:SetPoint("LEFT", B.count, "RIGHT", 8 / s, 0)
+        f:SetPoint("RIGHT", B.bar, "RIGHT", -64 / s, 0)
+        c.bg:Hide()
+    else
+        f:SetScale(1)
+        f:SetAllPoints(c.nav)
+        c.bg:Show()
+    end
+    c.inBar = B
+end
 local function CrumbUpdate()
     crumbT, crumbLate = GetTime(), false
-    if not Viewing() then
+    -- ((1.9.3-beta3) the bar stands for the game's nav bar: another add-on's own title there - Leatrix Maps' simple frame -
+    -- and its row ticked, none - Compat.lua)
+    if not Viewing() or (ns.Compat and ns.Compat.Defers("frame")) then
         CrumbHide()
         return
     end
     local c = MakeCrumb()
     if not c then return end
+    local B = ns.Compat and ns.Compat.FrameBar and ns.Compat.FrameBar()
+    if c.inBar ~= B then CrumbPlace(c, B) end
+    if ns.Compat and ns.Compat.BarOurs then ns.Compat.BarOurs(B ~= nil, B) end
     local chain = ns.Core.ViewChain()
     local same = #chain == #c.ids
     for i, M in ipairs(chain) do if c.ids[i] ~= M.id then same = false end end

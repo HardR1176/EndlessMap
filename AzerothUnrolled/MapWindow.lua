@@ -99,6 +99,7 @@ local function Fittable() return ns.MapWritable() or (ns.LeaveMap ~= nil and ns.
 local function Allowed()
     local db = ns.db
     return built and db ~= nil and db.mapWindow ~= false and not Standby() and Fittable()
+        and not (ns.Compat and ns.Compat.Defers("window")) -- ((1.9.3-beta3) another add-on places the window - Compat.lua)
 end
 local function Windowed()
     local f = WorldMapFrame
@@ -284,7 +285,8 @@ end
 -- The game's place and size again (off, reset, the full map, the Gamepad UI).
 local function GiveBack()
     local f = WorldMapFrame
-    if math.abs(f:GetScale() - 1) > 1e-4 then f:SetScale(1) end
+    -- ((1.9.3-beta3) a scale given back only while the place is ours: Leatrix Maps' "Scale the map" sets one of its own)
+    if ours and math.abs(f:GetScale() - 1) > 1e-4 then f:SetScale(1) end
     if ours and not f:IsMaximized() then
         local gw, gh = GameSize()
         if math.abs(f:GetWidth() - gw) > 0.01 or math.abs(f:GetHeight() - gh) > 0.01 then

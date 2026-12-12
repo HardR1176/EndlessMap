@@ -39,8 +39,19 @@ map read none is parked: its guests removed without a call of its code (Unguest 
 RemoveDataProvider, not the provider's RemoveAllData), no guest until the next opening of the map tries it once again (a
 provider that read nothing as it had nothing to draw then).
 
+ONLY WHERE ITS PINS BELONG (1.9.3-beta1): a provider that draws through its map but takes the map's ID from the game's
+map (Leatrix Maps 1.15.149's points of interest, Leatrix_Maps.lua LeaMix:RefreshAllData - `WorldMapFrame.mapID`, never
+its map's GetMapID) put the game map's zone's dungeons, flight points, spirit healers and zone crossings on every guest
+map: on a continent, the world, another zone - at that zone's places. A player's report on 1.9.2 (2026-12-11): "theres
+weird buttons". So a guest notes too whether its provider's refresh asked the map it is given for its ID (the guest map's
+GetMapID, in a refresh of the provider's own - traced). One that asked is a guest on every map in view (Ginvite: map:
+GetMapID()); one that drew through its map without asking is "here": a guest only on the map of the game map's ID (the
+zone its pins are made for - what the game's own map showed of it before the no-writes view), moved with the game's map.
+A "here" provider that asks later (Ginvite's pins turned on: it reads the ID only when it draws) is a guest everywhere
+from then on; one that never does is tried again at the next opening of the map, as a parked one.
+
 KEEPING UP: the original's RefreshAllData (its add-on's own redraws: Ginvite on a new position, HandyNotes on a setting)
-is post-hooked: every guest map refreshes at the next frame - one in view at once, one kept away when it comes back. The
+and (1.9.3-beta6) its every other Refresh... function (HandyNotes' RefreshPlugin) are post-hooked: every guest map refreshes at the next frame - one in view at once, one kept away when it comes back. The
 guests' own events and OnUpdates run on their guest map as on the game's; the map closed, their OnHide.
 
 IN COMBAT no provider's code runs from ours: a new pin passes the right button through (MapCanvasMixin:AcquirePin ->
@@ -63,8 +74,11 @@ local ZOOM_EPS = 1e-4 -- (Core.lua Holds: a map shows a view from its fit)
 local KEEP = 24 -- guest maps kept out of view
 
 local verdict = setmetatable({}, { __mode = "k" }) -- provider -> its add-on's name, or false (Blizzard's, ours, HBD's)
-local originals = {} -- another add-on's provider -> { owner = its add-on, mode = nil (to try) | "guest" | "parked" }
+local originals = {} -- another add-on's provider -> { owner = its add-on, mode = nil (to try) | "guest" | "here" | "parked" }
 local asked = setmetatable({}, { __mode = "k" }) -- provider -> true: a guest of it read its owning map
+local idAsked = setmetatable({}, { __mode = "k" }) -- provider -> true: in its refresh, a guest map's ID asked for
+local running -- the provider whose refresh (RefreshAllData / OnMapChanged) runs on a guest map now
+local gameMap -- the game map's ID at the last pass (a "here" provider's guest moves with it)
 local OWNING = {} -- (a guest's own key for its owning map: read through __index, noted)
 local maps = {}      -- map ID -> its guest map
 local away = {}      -- the guest maps out of view, the oldest first
@@ -169,6 +183,11 @@ local function NewMap()
         self.expandedMapInsetsByMapID = {}
         self.mapNew, self.stale, self.cw = true, true, nil
     end
+    -- (MapCanvasMixin:GetMapID; asked in a provider's own refresh: that provider draws for the map it is given)
+    m.GetMapID = function(self)
+        if running then idAsked[running] = true end
+        return self.mapID
+    end
     m.RefreshAll = function(self, fromOnShow) self:RefreshAllDataProviders(fromOnShow) end
     m.RefreshDetailLayers = nop
     m.RefreshInsets = nop
@@ -190,15 +209,33 @@ local function NewMap()
     return m
 end
 
--- a guest of dp: dp's methods and fields through __index, its own owning map - each read of it noted (asked)
+-- a guest of dp: dp's methods and fields through __index, its own owning map - each read of it noted (asked); its
+-- refreshes traced (running: a guest map's ID asked in them is dp's - idAsked)
+local TRACED = { RefreshAllData = true, OnMapChanged = true }
 local function NewGuest(dp)
+    local traced = {}
     return setmetatable({}, {
         __index = function(t, k)
             if k == "owningMap" then
                 asked[dp] = true
                 return rawget(t, OWNING)
             end
-            return dp[k]
+            local v = dp[k]
+            if TRACED[k] and type(v) == "function" then
+                local w = traced[k]
+                if not w or w.f ~= v then
+                    w = { f = v }
+                    w.call = function(self, ...)
+                        local was = running
+                        running = dp
+                        v(self, ...)
+                        running = was
+                    end
+                    traced[k] = w
+                end
+                return w.call
+            end
+            return v
         end,
         __newindex = function(t, k, v)
             if k == "owningMap" then rawset(t, OWNING, v) else rawset(t, k, v) end
@@ -229,10 +266,18 @@ local function Active()
     return false
 end
 
--- each original provider's guest on m (a parked one's: none), and no guest of one gone (no provider's code in a fight)
+-- a guest of dp on m: not a parked provider's; a "here" one's on the game map's ID only
+local function Hosts(dp, m)
+    local o = originals[dp]
+    if not o or o.mode == "parked" then return false end
+    return o.mode ~= "here" or m.mapID == WorldMapFrame:GetMapID()
+end
+
+-- each original provider's guest on m where it belongs (Hosts), and no guest of one gone (no provider's code in a fight).
+-- A "here" provider's guest leaving a map takes its pins with it (RemoveDataProvider: its RemoveAllData)
 local function SyncGuests(m)
     for dp in pairs(originals) do
-        if not m.guests[dp] and not Parked(dp) then
+        if not m.guests[dp] and Hosts(dp, m) then
             local g = NewGuest(dp)
             m.guests[dp] = g
             m:AddDataProvider(g) -- (OnAdded: the guest's owning map is m)
@@ -240,24 +285,34 @@ local function SyncGuests(m)
         end
     end
     for dp, g in pairs(m.guests) do
-        if not originals[dp] then
-            m.guests[dp] = nil
-            m:RemoveDataProvider(g)
-        elseif Parked(dp) then
+        if Parked(dp) then
             m.guests[dp] = nil
             Unguest(m, g)
+        elseif not Hosts(dp, m) then
+            m.guests[dp] = nil
+            m:RemoveDataProvider(g)
         end
     end
 end
 
--- after a refresh of m: each provider tried there for the first time drew through its map (it read it) - or it is
--- parked, its guests off every guest map
+-- after a refresh of m: each provider tried there for the first time drew through its map (it read it) and for it (it
+-- asked its ID) - a guest everywhere; drew through it for the game map's zone - "here", its guests off the other maps;
+-- or it is parked, its guests off every guest map. A "here" provider that asked the ID since: a guest everywhere
 local function Judge(m)
     for dp in pairs(m.guests) do
         local o = originals[dp]
         if o and o.mode == nil then
-            if asked[dp] then
+            if asked[dp] and idAsked[dp] then
                 o.mode = "guest"
+            elseif asked[dp] then
+                o.mode = "here"
+                for _, mm in pairs(maps) do
+                    local g = mm.guests[dp]
+                    if g and not Hosts(dp, mm) then
+                        mm.guests[dp] = nil
+                        mm:RemoveDataProvider(g)
+                    end
+                end
             else
                 o.mode = "parked"
                 for _, mm in pairs(maps) do
@@ -268,6 +323,10 @@ local function Judge(m)
                     end
                 end
             end
+        elseif o and o.mode == "here" and idAsked[dp] then
+            o.mode = "guest"
+            for _, mm in pairs(maps) do mm.stale = true end
+            passWanted = true
         end
     end
 end
@@ -275,6 +334,7 @@ end
 -- a refresh as the game's map makes one: a new map tells its providers (OnMapChanged), else they refresh; then OnShow,
 -- as the game's map gives it after its own (MapCanvasMixin:OnShow)
 local function Refresh(m)
+    running = nil -- (a provider's refresh that broke off with an error left it set)
     SyncGuests(m)
     if m.mapNew then
         m.mapNew = false
@@ -432,6 +492,18 @@ local function Pass()
         for _, m in pairs(maps) do m.k = nil end
     end
     local fight = InCombatLockdown()
+    -- (the game's map on another zone: a "here" provider's guest to move - the maps that hold it or should, refreshed)
+    local id = WorldMapFrame:GetMapID()
+    if id ~= gameMap then
+        gameMap = id
+        for dp, o in pairs(originals) do
+            if o.mode == "here" then
+                for _, m in pairs(maps) do
+                    if (m.guests[dp] ~= nil) ~= Hosts(dp, m) then m.stale = true end
+                end
+            end
+        end
+    end
     local want = Wanted(wantList)
     local now = {}
     for _, e in ipairs(want) do now[e.id] = true end
@@ -515,6 +587,13 @@ local function Discover()
             if not originals[dp] then
                 originals[dp] = { owner = owner }
                 hooksecurefunc(dp, "RefreshAllData", Changed(dp))
+                -- ((1.9.3-beta6) a redraw of its own by another name: HandyNotes' RefreshPlugin, on a note added or a
+                -- plugin turned on - HandyNotes.lua UpdateWorldMapPlugin - never through RefreshAllData)
+                for k, v in pairs(dp) do
+                    if type(k) == "string" and k ~= "RefreshAllData" and k:find("^Refresh") and type(v) == "function" then
+                        hooksecurefunc(dp, k, Changed(dp))
+                    end
+                end
                 changed = true
             end
         end
@@ -559,11 +638,11 @@ end
 local function MapShown()
     if ns.FLAVOR == "retail" or not ns.LeaveMap() then return end
     Discover()
-    -- (a parked provider tried once again: it may have had nothing to draw at its first try)
+    -- (a parked or "here" provider tried once again: it may have had nothing to draw at its first try)
     for dp, o in pairs(originals) do
-        if o.mode == "parked" then
+        if o.mode == "parked" or o.mode == "here" then
             o.mode = nil
-            asked[dp] = nil
+            asked[dp], idAsked[dp] = nil, nil
         end
     end
     if Active() and Setup() then passWanted = true end
@@ -580,12 +659,19 @@ local function MapHidden()
 end
 WorldMapFrame:HookScript("OnShow", MapShown)
 WorldMapFrame:HookScript("OnHide", MapHidden)
+-- (the game's map on another zone: a "here" provider's guest follows it at the next pass - Pass)
+hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
+    for _, o in pairs(originals) do
+        if o.mode == "here" then passWanted = true return end
+    end
+end)
 
 -- (/unroll taint - NoWrites.lua TaintReport, as IconHost.Status)
 function GM.Status()
     local names, n = {}, 0
     for _, o in pairs(originals) do
-        names[#names + 1] = tostring(o.owner) .. (o.mode == "parked" and " (draws on the game's map itself: not shown)" or "")
+        names[#names + 1] = tostring(o.owner) .. (o.mode == "parked" and " (draws on the game's map itself: not shown)"
+            or o.mode == "here" and " (made for the game map's zone: shown there only)" or "")
     end
     table.sort(names)
     for _ in pairs(maps) do n = n + 1 end

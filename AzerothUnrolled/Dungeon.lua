@@ -2243,6 +2243,7 @@ function Dungeon:Setup()
     dv:EnableMouseWheel(true)
     dv:Hide()
     D.dv = dv
+    if ns.NoWrites and ns.NoWrites.Beside then ns.NoWrites.Beside(dv) end -- ((1.9.3-beta9) NoWrites.lua BESIDE THE CANVAS)
 
     local bg = dv:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetAllPoints(dv)

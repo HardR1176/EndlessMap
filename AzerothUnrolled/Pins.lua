@@ -1205,7 +1205,9 @@ local function ShareClick(_, mouseAction, button)
     end
     if not pin or issecurevariable(pin, "owningMap") then return false end
     if ChatFrameUtil and ChatFrameUtil.InsertLink and C_Map.GetUserWaypointHyperlink then
-        ChatFrameUtil.InsertLink(C_Map.GetUserWaypointHyperlink())
+        -- ((1.9.3-beta12) the chat box closed: opened with the link - NoWrites.lua PinClick's rule)
+        local link = C_Map.GetUserWaypointHyperlink()
+        if not ChatFrameUtil.InsertLink(link) and link and ChatFrameUtil.OpenChat then ChatFrameUtil.OpenChat(link) end
     end
     if SOUNDKIT and SOUNDKIT.UI_MAP_WAYPOINT_CHAT_SHARE then PlaySound(SOUNDKIT.UI_MAP_WAYPOINT_CHAT_SHARE) end
     return true
