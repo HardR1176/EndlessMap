@@ -35,6 +35,8 @@ dungeon entrance, drag across zone borders, and see the important places along t
   under the map-pin button (WoW Forever). Hover one for the zone they are in; click it and the map flies to them - out, across and
   back in - and follows them (click it again to stop). The bubble of the one followed glows; offline or dead members
   are greyed.
+- *Forever:* a facing line (1.9.4): a dotted line out of your arrow the way you face, fading with the distance,
+  its dots drifting forward (`/unroll facing`).
 - *Forever:* move and size the map window (1.7.0): drag its title bar to move it, and the grip at its lower right corner
   to change its width and height - the map fills it. It stays where you put it, in combat too; the full map stays full
   size (`/unroll window`).
@@ -123,6 +125,7 @@ on the map", to bring hidden buttons back), and every one of them has a slash co
 | Follow on click | a click on your arrow or a party member's dot: the map follows them |
 | M follows me | M opens the map on your character and follows you |
 | Party bubbles | you and your party (in a raid: your group) in the map's top left corner: hover for their zone, click to go to them and follow them |
+| Facing line | *Forever:* a dotted line out of your arrow the way you face |
 | Minimap imagery | *Forever:* the map drawn from the game's own minimap pictures instead of the drawn map; unexplored land greyed (off by default) |
 | Zoom readout | the zoom numbers in the map's top left corner |
 | Map fades while you move | the game's own fade of the map while your character moves: untick it and the map stays solid (the game's setting, kept for your account) |
@@ -171,6 +174,7 @@ works) or with the short form `/unroll`, as written below; `/emap` (1.4.0) and t
 | `/unroll openfollow` | M also follows you: on / off (default on) |
 | `/unroll window` | *Forever:* moving and sizing the map window: on / off (default on) - drag its title bar to move it, the grip at its lower right corner to size it; `/unroll window reset`: the game's place and size again |
 | `/unroll bubbles` | the party bubbles in the map's top left corner: on / off (default on) |
+| `/unroll facing` | *Forever:* the dotted line out of your arrow the way you face: on / off (default on) |
 | `/unroll fade` | the game's fade of the map while you move: on / off (the game's own setting, on by default) |
 | `/unroll imagery` | *Forever:* the minimap imagery - the map drawn from the game's minimap pictures: on / off (default off) |
 | `/unroll unexplored <N>` | *Forever:* the fog of war over unexplored land, 0 - 100 percent (default 100): at 100 the drawn map's unexplored areas as before and the minimap imagery's under a solid dark grey (around 40 its grey fog of before); at 0 the drawn map shows them drawn in full, as if explored, and the imagery is in full colour - the spyglass button's slider sets it too (1.9.0) |

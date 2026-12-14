@@ -79,7 +79,7 @@ local ART_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ART_TOGGLE = "Interface\\Minimap\\UI-Minimap-ZoomButton-Toggle" -- (1.3.0: the map-pin button's ActiveTexture, Blizzard_WorldMapTemplates.xml:49-55)
 
 -- The menu, top to bottom.
-local TOGGLES = { "enabled", "leaveMap", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "imagery", "zoomReadout", "mapWindow", "mapFade" } -- (1.3.0: + bubbles, imagery; 1.7.0: + mapWindow; 1.8.2: + mapFade; 1.9.0-beta1: + leaveMap)
+local TOGGLES = { "enabled", "leaveMap", "placeNames", "dungeonIcons", "doorHints", "dungeons", "bosses", "livePins", "follow", "openFollow", "bubbles", "facingLine", "imagery", "zoomReadout", "mapWindow", "mapFade" } -- (1.3.0: + bubbles, imagery; 1.7.0: + mapWindow; 1.8.2: + mapFade; 1.9.0-beta1: + leaveMap)
 local ZOOM = { "zoomStep", "maxZoom", "flySpeed", "cityZoom", "caveZoom", "questZoom", "openZoom" } -- (1.6.0: + questZoom)
 
 local S = {} -- button, icon, caves, cavesIcon, layer, layerIcon, layerGlow, tip, tipText, dropdown (true: Blizzard's menu)

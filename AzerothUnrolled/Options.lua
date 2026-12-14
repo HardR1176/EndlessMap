@@ -41,7 +41,8 @@ O.Cmd = Cmd
 -- left out of the menus (avail) and their slash commands say "WoW Forever only" (forever).
 local FOREVER_ONLY = { towns = true, doorHints = true, dungeons = true, bosses = true, cityZoom = true, mosaic = true, unexplored = true, engineMarkers = true,
     questZoom = true, -- (1.6.0: retail's quests come with their maps' pictures - Pins.lua)
-    leaveMap = true } -- (1.9.0-beta1: the no-writes view, WoW Forever and Classic Era - retail keeps the hand-over)
+    leaveMap = true, -- (1.9.0-beta1: the no-writes view, WoW Forever and Classic Era - retail keeps the hand-over)
+    facingLine = true } -- (1.9.4: ForeverGroup.lua's arrow - retail's RetailGroup.lua has no line)
 local function NotRetail() return ns.FLAVOR ~= "retail" end
 -- (1.4.0-beta3, feature complete on retail - docs/retail-engine.md 14) the settings retail has once its file is there: the
 -- door icons and names (RetailDoors.lua), the flight masters' names (the same), the caves (RetailCaves.lua), the zone
@@ -226,6 +227,12 @@ Add({ key = "bubbles", kind = "bool", cmd = "bubbles", label = "Party bubbles", 
     tip = "You and your party (in a raid: your group) as round portraits under the map's top left button. Hover one for the zone they are in; click it to go to them and follow them.",
     apply = function() if ns.Bubbles then ns.Bubbles:Apply() end end })
 
+-- (1.9.4, ForeverGroup.lua) the dotted line out of your arrow the way you face - the author, 2026-12-14: "add the dotted
+-- line to our addon then give it a check box to turn it on and off"
+Add({ key = "facingLine", kind = "bool", cmd = "facing", label = "Facing line", said = "the facing line from your arrow ",
+    tip = "A dotted line straight out from your arrow on the map, the way you face. It fades out with the distance, its dots drifting forward.",
+    apply = Redraw })
+
 -- (1.3.0, MinimapLayer.lua) the map drawn from the game's own minimap pictures; WoW Forever only (avail: the menus leave it
 -- out elsewhere, MapMenu.lua / OptionsPanel.lua)
 local function Imagery() return ns.MinimapLayer ~= nil and ns.MinimapLayer:Supported() end
@@ -324,7 +331,7 @@ Add({ key = "mapButton", kind = "bool", cmd = "button", label = "Buttons on the 
 
 -- The defaults of the settings this file adds (Core.lua fills the saved table from ns.DEFAULTS on ADDON_LOADED and on
 -- /unroll reset; its own rows are in Core.lua).
-local OWN_DEFAULTS = { placeNames = true, dungeonIcons = true, mapButton = true, bubbles = true, imagery = false, imageryTiles = true, -- (1.3.0: + bubbles, imagery, imageryTiles)
+local OWN_DEFAULTS = { facingLine = true, placeNames = true, dungeonIcons = true, mapButton = true, bubbles = true, imagery = false, imageryTiles = true, -- (1.3.0: + bubbles, imagery, imageryTiles)
     questZoom = QG, -- (1.6.0; nil where Pins.lua is not - Classic Era)
     newsAfterUpdate = true, -- (1.6.1)
     updateNotice = true, -- (1.8.2)
@@ -459,6 +466,7 @@ function O:Help()
         Say(c .. " window          toggle moving and sizing the map window (drag its title bar / its corner grip); window reset: the game's place and size")
     end
     Say(c .. " bubbles         toggle the party bubbles in the map's top left corner (click one: go to them and follow)")
+    Say(c .. " facing          toggle the dotted line out of your arrow the way you face")
     if FadeCVar() then Say(c .. " fade            toggle the map fading while you move (the game's own setting)") end
     Say(c .. " imagery         toggle the minimap imagery: the map drawn from the game's minimap pictures (default off)")
     if Imagery() then

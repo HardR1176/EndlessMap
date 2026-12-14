@@ -1,5 +1,9 @@
 # Changelog
 
+## Endless Map 1.9.4
+
+- **A facing line from your arrow** (1.9.4-beta1, WoW Forever). A dotted line now runs out from your arrow on the map the way you face, fading out with the distance, its dots drifting slowly forward. Turn it off with Facing line in the map menu or the Settings page (/unroll facing).
+
 ## Endless Map 1.9.3
 
 - **Endless Map works with Leatrix Maps and Dungeon Journal** (1.9.3-beta1 to beta5, WoW Forever). With Leatrix Maps, its icons for dungeons, flight points, portals, boats and zone crossings stood in the wrong places on Endless Map's view, or next to Endless Map's own icons of the same places. Endless Map now carries Leatrix Maps' icons, and Dungeon Journal's map markers, into its view, at their places as you zoom and drag, on the zone they are drawn for (yours); there, Endless Map's own icons of the same kind step aside, so nothing shows twice, and everywhere else they show as before. Hover one of Leatrix Maps' dungeon icons for Endless Map's tooltip and click it for the dungeon's maps; click a zone-crossing arrow to fly there; Dungeon Journal's markers keep their own clicks. With its map unlocked, Leatrix Maps places the window. A new Compatibility submenu in the map menu, there only when such an add-on is found, lists what each one does, ticked: untick one to have Endless Map do it too. Coordinates start unticked: Leatrix Maps' read the game's own map, not Endless Map's view. Questie is listed too, with what Endless Map has long done for it: its icons shown over Endless Map's quest markers where both mark the same spot, and the party bubbles under its map buttons.

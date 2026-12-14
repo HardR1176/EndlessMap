@@ -25,6 +25,13 @@ never touched - nothing of it to hide or give back):
     map opens and on Follow.lua's "you are here" is this arrow's (Follow.lua Ping -> ns.Group:Ping).
   * DRAWN every frame the map shows (the player moves, turns, the ping) and again once the view moved (NoWrites.lua
     OnViewChanged: after the camera is final for the frame).
+  * (1.9.4) THE FACING LINE (the setting facingLine, Options.lua): a dotted line straight out from your arrow the way you
+    face, fading out with the distance, its dots drifting forward - the author, 2026-12-14: "add the dotted line to our
+    addon then give it a check box to turn it on and off", "give it a fade off over distance from the player. maybe a
+    small animation of the dots going forward". The dots hang on the arrow (anchored to it: they move with it, no call of
+    ours); each one's drift to the next dot's place, and its alpha on the way, is the client's own animation, looping -
+    seamless, since each dot ends where and as bright as the next began. Nothing of ours runs while you stand still;
+    turning lays the dots on the new heading (a few calls a turn). No facing from the game (inside an instance): no line.
 Nothing protected: plain textures on a plain frame; every unit call through pcall, plain values only.
 ]]
 
@@ -40,6 +47,10 @@ local HOVER_PAD = 3                -- (px round a dot that names it)
 local PING_FILE = "Interface\\minimap\\UI-Minimap-Ping-Expand"
 local PING_SIZE, PING_TIME, PING_LOOPS = 70, 0.5, 2 -- (GroupMembersPinMixin: StartPlayerPing(2, .25), its 70-px ring)
 local MAX_RAID, MAX_PARTY = 40, 4
+-- ((1.9.4) the facing line, in screen px from the arrow's middle: LINE_N dots LINE_GAP apart from LINE_START, each drifting
+-- one gap in LINE_TIME s; LINE_PEAK the brightest alpha, from one gap out, fading to nothing at its end)
+local LINE_N, LINE_START, LINE_GAP, LINE_TIME, LINE_DOT, LINE_PEAK = 12, 18, 14, 0.7, 5, 0.9
+local LINE_R, LINE_G, LINE_B = 1, 0.86, 0.36 -- (the arrow's gold, lighter)
 
 local frame, arrow, ring
 local dots = {}                    -- [i] = texture
@@ -49,7 +60,9 @@ local shown = {}                   -- [i] = { u, sx, sy, r } the dots drawn this
 local pingT                        -- (s into the ping; nil: none)
 local at = {}                      -- (tests: where the arrow was drawn - G.at)
 local tip, tipText
-local atlases                      -- { arrow = bool, dot = bool } (the client's, probed once)
+local atlases                      -- { arrow = bool, dot = bool, circle = bool } (the client's, probed once)
+local line = {}                    -- (1.9.4) [i] = the facing line's dot: a texture, .anim its looping group, .move its drift
+local lineTurn                     -- (the facing the dots are laid for; nil: the line hidden)
 
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 local function Num(v) return type(v) == "number" and not Secret(v) and v == v end
@@ -121,7 +134,7 @@ end
 local function Make()
     if frame or not (WorldMapFrame and WorldMapFrame.ScrollContainer) then return frame end
     local c = WorldMapFrame.ScrollContainer
-    atlases = { arrow = Has(ARROW_ATLAS), dot = Has(DOT_CIRCLE) }
+    atlases = { arrow = Has(ARROW_ATLAS), dot = Has(DOT_CIRCLE), circle = Has(CIRCLE) }
     frame = CreateFrame("Frame", nil, WorldMapFrame) -- (over the view's rect, in the strata above the map's: NoWrites.lua)
     frame:SetAllPoints(c)
     frame:SetClipsChildren(true)
@@ -164,8 +177,70 @@ local function Put(t, sx, sy)
     if not t:IsShown() then t:Show() end
 end
 
+-- ((1.9.4) THE FACING LINE)
+-- (a dot's alpha at d px from the arrow's middle: from nothing at LINE_START up to LINE_PEAK one gap out, then fading to
+-- nothing at the line's end - eased, so it thins out softly)
+local function LineAlpha(d)
+    local first, last = LINE_START + LINE_GAP, LINE_START + LINE_N * LINE_GAP
+    if d <= LINE_START or d >= last then return 0 end
+    if d < first then return LINE_PEAK * (d - LINE_START) / LINE_GAP end
+    return LINE_PEAK * (1 - (d - first) / (last - first)) ^ 1.5
+end
+local function LineDot(i)
+    local t = line[i]
+    if t then return t end
+    t = frame:CreateTexture(nil, "OVERLAY", nil, 4) -- (under the arrow and the dots of the group)
+    if t.SetAtlas and atlases.circle then t:SetAtlas(CIRCLE, false) else t:SetColorTexture(1, 1, 1, 1) end
+    t:SetSize(LINE_DOT, LINE_DOT)
+    t:SetVertexColor(LINE_R, LINE_G, LINE_B)
+    t:Hide()
+    if t.CreateAnimationGroup then
+        local d = LINE_START + (i - 1) * LINE_GAP
+        local g = t:CreateAnimationGroup()
+        g:SetLooping("REPEAT")
+        local move = g:CreateAnimation("Translation")
+        move:SetDuration(LINE_TIME)
+        local fade = g:CreateAnimation("Alpha")
+        fade:SetDuration(LINE_TIME)
+        fade:SetFromAlpha(LineAlpha(d))
+        fade:SetToAlpha(LineAlpha(d + LINE_GAP))
+        t.anim, t.move = g, move
+    else
+        t:SetAlpha(LineAlpha(LINE_START + (i - 1) * LINE_GAP + LINE_GAP / 2)) -- (no animations: the dots still, faded)
+    end
+    line[i] = t
+    return t
+end
+local function LineOff()
+    if lineTurn == nil then return end
+    for _, t in ipairs(line) do
+        Gone(t)
+        if t.anim and t.anim:IsPlaying() then t.anim:Stop() end
+    end
+    lineTurn = nil
+end
+-- (the dots on the heading f - radians, 0 north, counter-clockwise as the arrow turns: north up, west left on the view)
+local function Line(f)
+    if not (f and ns.db and ns.db.facingLine and arrow:IsShown()) then return LineOff() end
+    local turned = lineTurn ~= f
+    local ux, uy = -math.sin(f), math.cos(f)
+    for i = 1, LINE_N do
+        local t = LineDot(i)
+        if turned then
+            local d = LINE_START + (i - 1) * LINE_GAP
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", arrow, "CENTER", ux * d, uy * d)
+            if t.move then t.move:SetOffset(ux * LINE_GAP, uy * LINE_GAP) end
+        end
+        if not t:IsShown() then t:Show() end
+        if t.anim and not t.anim:IsPlaying() then t.anim:Play() end
+    end
+    lineTurn = f
+end
+
 local function HideAll()
     if not frame then return end
+    LineOff()
     Gone(arrow)
     Gone(ring)
     for _, t in ipairs(dots) do Gone(t) end
@@ -235,8 +310,9 @@ local function Draw(elapsed)
     if F then x, y = F:Position("player") end
     local sx, sy
     if x then sx, sy = Screen(cam, v, ppx, ppy, x, y, PING_SIZE) end
+    local f
     if sx then
-        local f = Facing()
+        f = Facing()
         if arrow.SetRotation and arrow.turn ~= (f or 0) then
             arrow:SetRotation(f or 0)
             arrow.turn = f or 0
@@ -248,6 +324,7 @@ local function Draw(elapsed)
         Gone(arrow)
         G.at = nil
     end
+    Line(sx and f)
     -- (the ping: a ring growing out of the arrow, PING_LOOPS times)
     if pingT and sx then
         pingT = pingT + (elapsed or 0)
@@ -356,4 +433,6 @@ end
 
 -- (tests) the members read, the dots drawn, the arrow
 G.T = { members = members, shown = shown, dots = dots, Arrow = function() return arrow end, Frame = function() return frame end,
-    Ring = function() return ring end, Ping = function() return pingT end, Draw = Draw }
+    Ring = function() return ring end, Ping = function() return pingT end, Draw = Draw,
+    Line = function() return line end, LineTurn = function() return lineTurn end, LineAlpha = LineAlpha, -- (1.9.4)
+    LINE = { n = LINE_N, start = LINE_START, gap = LINE_GAP, time = LINE_TIME } }
