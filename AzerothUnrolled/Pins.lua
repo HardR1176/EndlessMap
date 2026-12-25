@@ -924,6 +924,39 @@ function PN:OnCanvasClick(button)
     return true
 end
 
+-- ShowTip refreshes while the cursor stays still. Reuse only the last successful title;
+-- Upsert replaces the info table on a fresh read. Leave the pin's own name untouched.
+local lastInfo, lastID, lastTitle, lastResult
+local function QuestLevelTitle(info, title)
+    local q, log = info.id, C_QuestLog
+    if not log or not Num(q) or q <= 0 or not Str(title) then return end
+    if info == lastInfo and q == lastID and title == lastTitle then return lastResult end
+    -- Other add-ons may already show [25], [25+] or [25D], with a hex or named colour.
+    local plain = title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
+    if plain:match("^%s*%[%d+%+?%a*%+?%]") then return end
+    if HaveQuestData and not Yes(HaveQuestData, q) then return end
+
+    local level = Call(log.GetQuestDifficultyLevel, q)
+    if not Num(level) or level <= 0 then
+        local index = Call(log.GetLogIndexForQuestID, q)
+        local row = Num(index) and index > 0 and Call(log.GetInfo, index)
+        if not Plain(row, "table") or not Num(row.questID) or row.questID ~= q then return end
+        level = row.level
+    end
+    if not Num(level) or level <= 0 or level % 1 ~= 0 then return end
+
+    local prefix = ("[%d]"):format(level)
+    local difficulty = C_PlayerInfo and Call(C_PlayerInfo.GetContentDifficultyQuestForPlayer, q)
+    local getColor = GetDifficultyColor or (DifficultyUtil and DifficultyUtil.GetDifficultyColor)
+    local color = Num(difficulty) and Call(getColor, difficulty)
+    if Plain(color, "table") and Num(color.r) and Num(color.g) and Num(color.b) then
+        local function byte(v) return math.floor(255 * math.max(0, math.min(1, v)) + 0.5) end
+        prefix = ("|cff%02x%02x%02x%s|r"):format(byte(color.r), byte(color.g), byte(color.b), prefix)
+    end
+    lastInfo, lastID, lastTitle, lastResult = info, q, title, prefix .. " " .. title
+    return lastResult
+end
+
 local tip, tipText, hot
 local function ShowTip(it)
     if not tip then
@@ -940,6 +973,9 @@ local function ShowTip(it)
     end
     local inf = it.info or {}
     local lines = { tostring(inf.name or it.text) }
+    if not RETAIL and (inf.kind == "quest" or inf.kind == "waypoint" or inf.kind == "offer") then
+        lines[1] = Call(QuestLevelTitle, inf, lines[1]) or lines[1]
+    end
     local quest = QUEST_KINDS[inf.kind]
     if inf.kind == "taxi" then
         lines[#lines + 1] = inf.undiscovered and "|cffd0d0d0Flight master - not found yet|r" or "|cffd0d0d0Flight master|r"
